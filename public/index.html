@@ -145,6 +145,9 @@
     .maintenance-banner p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
     .portal-list { display: grid; gap: 12px; margin-top: 14px; }
     .portal-item { padding: 16px; border: 1px solid var(--line); background: white; }
+    .team-member-card { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid var(--line); background: white; }
+    .team-profile-photo { width: 96px; height: 96px; flex: 0 0 96px; border-radius: 12px; object-fit: cover; }
+    .team-member-details { flex: 1; min-width: 0; }
     .portal-item.important-item { border: 1px solid #e6a1b2; border-left: 5px solid #d83362; background: #fff1f4; }
     .important-label { display: inline-block; margin-left: 6px; padding: 3px 8px; background: #d83362; color: white; font-size: 10px; font-weight: 800; vertical-align: middle; }
     .important-dialog { border: 2px solid #d83362; box-shadow: 0 18px 60px rgba(114, 22, 52, .25); }
@@ -269,6 +272,8 @@
       .sponsor-cramer img { width: 70px; height: 18px; }
       .sponsor-name { font-size: 9px; }
       .mobile-only { display: inline; }
+      .team-member-card { flex-wrap: wrap; }
+      .team-profile-photo { width: 76px; height: 76px; flex-basis: 76px; }
     }
     @media (prefers-reduced-motion: reduce) { #app.page-enter { animation-duration: 1ms; } }
     @media print {
@@ -376,11 +381,52 @@
       <div class="dialog-actions"><button class="primary" type="submit">変更を保存</button></div>
     </form>
   </dialog>
+  <dialog id="team-dialog" aria-labelledby="team-dialog-title">
+    <form id="team-form">
+      <div class="dialog-head"><h2 id="team-dialog-title">チームを作成</h2><button class="secondary" type="button" data-close-team-dialog>閉じる</button></div>
+      <div class="dialog-body">
+        <input name="id" type="hidden">
+        <div class="field"><label for="team-name">チーム名</label><input id="team-name" name="name" required maxlength="100"></div>
+        <div class="field"><label for="team-region">地域・所属</label><input id="team-region" name="region" maxlength="100" placeholder="例：東京都・○○高校"></div>
+        <div class="field"><label for="team-description">チーム紹介</label><textarea id="team-description" name="description" maxlength="1000"></textarea></div>
+        <p class="hint">チーム名・地域・紹介文は公開チームページに掲載されます。</p>
+        <p class="error" id="team-form-error" role="alert"></p>
+      </div>
+      <div class="dialog-actions"><button class="primary" type="submit">保存する</button></div>
+    </form>
+  </dialog>
+  <dialog id="team-member-dialog" aria-labelledby="team-member-dialog-title">
+    <form id="team-member-form">
+      <div class="dialog-head"><h2 id="team-member-dialog-title">所属メンバーを登録</h2><button class="secondary" type="button" data-close-team-member-dialog>閉じる</button></div>
+      <div class="dialog-body">
+        <input name="teamId" type="hidden">
+        <input name="memberId" type="hidden">
+        <div class="field"><label for="team-member-name">氏名</label><input id="team-member-name" name="name" required maxlength="80"></div>
+        <div class="field-grid">
+          <div class="field"><label for="team-member-type">登録区分</label><select id="team-member-type" name="memberType"><option value="athlete">選手</option><option value="manager">マネージャー</option></select></div>
+          <div class="field"><label for="team-member-grade">学年・年齢区分</label><input id="team-member-grade" name="gradeCategory" maxlength="40" placeholder="例：高2・一般"></div>
+        </div>
+        <div class="field"><label for="team-member-events">出場種目（改行またはカンマ区切り）</label><input id="team-member-events" name="events" maxlength="500" placeholder="例：100m, 200m"></div>
+        <div class="field"><label for="team-member-bests">自己ベスト・記録（種目、記録、日付、大会など）</label><textarea id="team-member-bests" name="personalBests" maxlength="2000" placeholder="例：100m 12.34秒（2026/06/01・○○記録会）"></textarea></div>
+        <div class="field"><label for="team-member-history">試合歴・大会結果</label><textarea id="team-member-history" name="competitionHistory" maxlength="3000" placeholder="出場大会、種目、記録・順位など"></textarea></div>
+        <div class="field"><label for="team-member-bio">プロフィール・紹介</label><textarea id="team-member-bio" name="bio" maxlength="800"></textarea></div>
+        <div class="field"><label for="team-member-photo">顔写真（任意・iPhoneの写真ライブラリから選択できます）</label><input id="team-member-photo" name="photo" type="file" accept="image/*"><span class="hint">写真はJPEGに圧縮して保存します（最大600KB）。写真を外す場合は「現在の写真を削除」を選択してください。</span></div>
+        <label class="checkbox-field" id="team-member-remove-photo-wrap" hidden><input name="removePhoto" type="checkbox">現在の写真を削除する</label>
+        <label class="checkbox-field"><input name="photoConsent" type="checkbox">本人（未成年者は保護者）の写真公開同意を得ています</label>
+        <label class="checkbox-field"><input name="consentConfirmed" type="checkbox" required>氏名・プロフィールを公開する本人（未成年者は保護者）の同意を得ています</label>
+        <p class="hint">生年月日・住所・連絡先は収集しません。公開ページには入力したプロフィール・記録が表示されます。写真は別途同意を得た場合のみ公開します。</p>
+        <p class="error" id="team-member-form-error" role="alert"></p>
+      </div>
+      <div class="dialog-actions"><button class="primary" type="submit">メンバーを登録</button></div>
+    </form>
+  </dialog>
   <script>
     const app = document.querySelector('#app');
     const eventDialog = document.querySelector('#event-dialog');
     const importantAnnouncementDialog = document.querySelector('#important-announcement-dialog');
     const venueDialog = document.querySelector('#venue-dialog');
+    const teamDialog = document.querySelector('#team-dialog');
+    const teamMemberDialog = document.querySelector('#team-member-dialog');
     const APP_BASE_PATH = document.querySelector('base').getAttribute('href').replace(/\/$/, '');
     const API_BASE_URL = String(window.SOKUHO_CONFIG?.apiBaseUrl || '').replace(/\/$/, '');
     const API_KEY = String(window.SOKUHO_CONFIG?.anonKey || '');
@@ -401,6 +447,7 @@
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[character]);
+    const formatTeamText = (value) => escapeHtml(value).replace(/\r?\n/g, '<br>');
     const countryDisplayNames = new Intl.DisplayNames(['ja'], { type: 'region' });
 
     function countryOptionsMarkup(countryCodes) {
@@ -534,7 +581,18 @@
       document.querySelector('#auth-form').addEventListener('submit', submitAuth);
     }
 
-    function renderOrganizer(races, portal, animate = false) {
+    function renderTeamCards(teams, adminView = false) {
+      if (!teams.length) return '<div class="empty">チームはまだ登録されていません。</div>';
+      return `<div class="portal-list">${teams.map((team) => `<article class="portal-item">
+        <div class="group-panel-head"><div><h3>${escapeHtml(team.name)}</h3><div class="portal-meta">${escapeHtml(team.region || '地域未設定')} ・ ${team.members.length}名${adminView && team.owner ? ` ・ 登録者: ${escapeHtml(team.owner.name)}` : ''}</div></div>
+        <div class="portal-actions">${adminView ? `<button class="danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>` : `<button class="secondary" type="button" data-edit-team="${team.id}">チーム情報を編集</button><button class="secondary" type="button" data-add-team-member="${team.id}">メンバーを追加</button><button class="danger" type="button" data-organizer-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>`}</div></div>
+        <p>${escapeHtml(team.description || '')}</p>
+        <p class="portal-meta">公開ページ: <a href="${pageUrl(team.publicPath || `/teams/${team.id}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(team.publicPath || `/teams/${team.id}`), location.origin).href)}</a>${adminView ? '' : ` <button class="secondary" type="button" data-copy-team-url="${team.id}">URLをコピー</button>`}</p>
+        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${member.photoUrl ? `<img class="team-profile-photo" src="${escapeHtml(member.photoUrl)}" alt="${escapeHtml(member.name)}のプロフィール写真" loading="lazy">` : ''}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4><p class="portal-meta">${escapeHtml(member.gradeCategory || '区分未設定')}${member.events?.length ? ` ・ ${member.events.map(escapeHtml).join('、')}` : ''}</p>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div>${adminView ? `<button class="danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button>` : `<div class="portal-actions"><button class="secondary" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">編集</button><button class="danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button></div>`}</article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
+      </article>`).join('')}</div>`;
+    }
+
+    function renderOrganizer(races, portal, teams, animate = false) {
       app.dataset.maintenanceNotice = 'false';
       maintenanceActive = false;
       app.innerHTML = `
@@ -570,6 +628,7 @@
         </section>
         ${portal.venueRequests.length ? `<div class="portal-list">${portal.venueRequests.map((item) => `<article class="portal-item"><h3>${escapeHtml(item.country)} ・ ${escapeHtml(item.name)} <span class="status-label">${venueRequestStatusLabel(item.status)}</span></h3><div class="portal-meta">${escapeHtml(item.raceTitle)} ・ 申請 ${new Date(item.createdAt).toLocaleString('ja-JP')}</div><p>所在地: ${escapeHtml(item.location)}</p><p>申請理由: ${escapeHtml(item.reason)}</p><p><a href="${escapeHtml(item.website)}" target="_blank" rel="noopener noreferrer">提出した公式情報を確認</a></p>${item.adminNote ? `<div class="portal-message admin-message">管理者からの回答: ${escapeHtml(item.adminNote)}</div>` : ''}</article>`).join('')}</div>` : '<div class="empty">会場申請はまだありません。</div>'}
         </section>
+        <section class="admin-table"><h2>チーム・所属メンバー</h2><p class="hint">チームページを作成し、選手・マネージャーのプロフィールを登録できます。登録したプロフィールは公開URLで閲覧できます。</p><button class="primary" id="create-team-button" type="button">チームページを作成</button>${renderTeamCards(teams)}</section>
         <section class="panel create-layout">
           <form class="create-form" id="create-form">
             <h2 class="section-title">大会を作成</h2>
@@ -589,6 +648,34 @@
       document.querySelector('#logout-button').addEventListener('click', logout);
       document.querySelector('#support-form').addEventListener('submit', submitSupportRequest);
       document.querySelector('#venue-request-form').addEventListener('submit', submitVenueRequest);
+      document.querySelector('#create-team-button').addEventListener('click', () => openTeamEditor());
+      document.querySelectorAll('[data-edit-team]').forEach((button) => {
+        button.addEventListener('click', () => openTeamEditor(teams.find((team) => team.id === button.dataset.editTeam)));
+      });
+      document.querySelectorAll('[data-add-team-member]').forEach((button) => {
+        button.addEventListener('click', () => openTeamMemberEditor(button.dataset.addTeamMember));
+      });
+      document.querySelectorAll('[data-edit-team-member]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const team = teams.find((item) => item.id === button.dataset.editTeamMember);
+          const member = team?.members.find((item) => item.id === button.dataset.memberId);
+          if (team && member) openTeamMemberEditor(team.id, member);
+        });
+      });
+      document.querySelectorAll('[data-organizer-delete-team]').forEach((button) => {
+        button.addEventListener('click', () => deleteTeam(button.dataset.organizerDeleteTeam, button.dataset.teamName));
+      });
+      document.querySelectorAll('[data-organizer-delete-team-member]').forEach((button) => {
+        button.addEventListener('click', () => deleteTeamMember(
+          button.dataset.organizerDeleteTeamMember,
+          button.dataset.memberId,
+          button.dataset.memberName,
+          false,
+        ));
+      });
+      document.querySelectorAll('[data-copy-team-url]').forEach((button) => {
+        button.addEventListener('click', () => copyTeamUrl(button.dataset.copyTeamUrl, button));
+      });
       document.querySelectorAll('.support-reply-form').forEach((form) => form.addEventListener('submit', submitSupportReply));
       document.querySelectorAll('[data-read-announcement]').forEach((button) => {
         button.addEventListener('click', () => markAnnouncementRead(button.dataset.readAnnouncement));
@@ -644,6 +731,18 @@
         <section class="admin-table" id="admin-races" data-admin-section="admin-races"><h2>大会一覧</h2>${summary.races.length ? `<div class="table-wrap"><table><thead><tr><th>大会名</th><th>主催者</th><th>共同運営者</th><th>作成日</th><th>速報URL</th><th>大会</th><th>操作</th></tr></thead><tbody>${summary.races.map((item) => `<tr><td class="athlete-name" data-label="大会名">${escapeHtml(item.title)}</td><td data-label="主催者">${escapeHtml(item.owner?.name || 'アカウント削除済み')}<br>${escapeHtml(item.owner?.email || '')}</td><td data-label="共同運営者">${item.collaborators.length ? item.collaborators.map((member) => escapeHtml(member.name)).join('、') : '—'}</td><td data-label="作成日">${new Date(item.createdAt).toLocaleDateString('ja-JP')}</td><td class="race-url" data-label="速報URL"><a href="${pageUrl(item.publicPath)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(item.publicPath), location.origin).href)}</a><br><button class="secondary" type="button" data-copy-race-url="${item.id}">URLをコピー</button></td><td data-label="大会"><a href="${pageUrl(item.publicPath)}" target="_blank" rel="noopener noreferrer">大会を開く</a></td><td data-label="操作"><button class="danger" data-delete-race="${item.id}" data-race-title="${escapeHtml(item.title)}">削除</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">大会はまだ作成されていません。</div>'}</section>
         <section class="admin-table" id="admin-audit" data-admin-section="admin-audit"><h2>競技情報の変更履歴</h2>${summary.auditLog.length ? `<div class="portal-list">${summary.auditLog.map((entry) => `<article class="audit-entry"><h3>${entry.action === 'event_order_changed' ? '競技順を変更' : '競技・選手・記録を編集'}</h3><div class="portal-meta">${escapeHtml(entry.raceTitle || '大会')} ・ ${escapeHtml(entry.actor?.name || '削除済み運営者')} ・ ${new Date(entry.createdAt).toLocaleString('ja-JP')}</div><details><summary>変更前・変更後を表示</summary><strong>変更前</strong><pre>${escapeHtml(auditSnapshotSummary(entry.before))}</pre><strong>変更後</strong><pre>${escapeHtml(auditSnapshotSummary(entry.after))}</pre></details></article>`).join('')}</div>` : '<div class="empty">競技情報の変更履歴はまだありません。</div>'}</section></div></div>`;
       document.querySelector('#edit-un-member-countries').innerHTML = countryOptionsMarkup(summary.countryCodes);
+      if (!summary.isSubadmin || summary.permissions.includes('teams')) {
+        const teamLink = document.createElement('a');
+        teamLink.href = `${pageUrl('/admin')}#admin-teams`;
+        teamLink.textContent = 'チーム・所属メンバー';
+        document.querySelector('.admin-sidebar a[href$="#admin-races"]')?.before(teamLink);
+        const teamSection = document.createElement('section');
+        teamSection.className = 'admin-table';
+        teamSection.id = 'admin-teams';
+        teamSection.dataset.adminSection = 'admin-teams';
+        teamSection.innerHTML = `<h2>チーム・所属メンバー（閲覧・削除）</h2><p class="hint">全チームの公開情報を確認できます。管理者は編集できず、削除のみ可能です。</p>${renderTeamCards(summary.teams || [], true)}<h3>管理者による削除履歴</h3>${summary.teamAuditLog?.length ? `<div class="portal-list">${summary.teamAuditLog.map((entry) => `<article class="portal-item"><h4>${entry.action === 'team_deleted' ? 'チームを削除' : 'メンバーを削除'}</h4><div class="portal-meta">${escapeHtml(entry.teamName)}${entry.memberName ? ` ・ ${escapeHtml(entry.memberName)}` : ` ・ 所属${entry.memberCount}名`}</div><div class="portal-meta">${escapeHtml(entry.actor?.name || '削除済み管理者')} ・ ${new Date(entry.createdAt).toLocaleString('ja-JP')}</div></article>`).join('')}</div>` : '<div class="empty">削除履歴はありません。</div>'}`;
+        document.querySelector('#admin-races')?.before(teamSection);
+      }
       if (summary.isSubadmin) {
         document.querySelector('h1')?.replaceChildren(document.createTextNode('サブ管理者ダッシュボード'));
         document.querySelector('#admin-maintenance')?.remove();
@@ -732,6 +831,17 @@
       });
       document.querySelectorAll('[data-delete-race]').forEach((button) => {
         button.addEventListener('click', () => deleteAdminItem('races', button.dataset.deleteRace, button.dataset.raceTitle));
+      });
+      document.querySelectorAll('[data-admin-delete-team]').forEach((button) => {
+        button.addEventListener('click', () => deleteTeam(button.dataset.adminDeleteTeam, button.dataset.teamName, true));
+      });
+      document.querySelectorAll('[data-admin-delete-team-member]').forEach((button) => {
+        button.addEventListener('click', () => deleteTeamMember(
+          button.dataset.adminDeleteTeamMember,
+          button.dataset.memberId,
+          button.dataset.memberName,
+          true,
+        ));
       });
       document.querySelectorAll('[data-delete-venue]').forEach((button) => {
         button.addEventListener('click', () => deleteAdminItem('venues', button.dataset.deleteVenue, button.dataset.venueName));
@@ -1267,13 +1377,176 @@
           return;
         }
         if (routePath() === '/admin') history.replaceState({}, '', pageUrl('/'));
-        const [races, portal] = await Promise.all([
+        const [races, portal, teams] = await Promise.all([
           request('/api/races'),
           request('/api/organizer/portal'),
+          request('/api/organizer/teams'),
         ]);
-        if (currentRouteToken === routeToken) renderOrganizer(races, portal, animate);
+        if (currentRouteToken === routeToken) renderOrganizer(races, portal, teams, animate);
       } catch (failure) {
         if (currentRouteToken === routeToken) app.innerHTML = `<div class="empty"><strong>ページを読み込めませんでした</strong>${escapeHtml(failure.message)}</div>`;
+      }
+    }
+
+    function openTeamEditor(team = null) {
+      const form = document.querySelector('#team-form');
+      form.reset();
+      form.elements.id.value = team?.id || '';
+      form.elements.name.value = team?.name || '';
+      form.elements.region.value = team?.region || '';
+      form.elements.description.value = team?.description || '';
+      document.querySelector('#team-dialog-title').textContent = team ? 'チーム情報を編集' : 'チームページを作成';
+      document.querySelector('#team-form-error').textContent = '';
+      teamDialog.showModal();
+    }
+
+    async function submitTeam(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const id = String(data.get('id') || '');
+      const payload = {
+        name: data.get('name'),
+        region: data.get('region'),
+        description: data.get('description'),
+      };
+      try {
+        await request(id ? `/api/organizer/teams/${encodeURIComponent(id)}` : '/api/organizer/teams', {
+          method: id ? 'PATCH' : 'POST',
+          body: JSON.stringify(payload),
+        });
+        teamDialog.close();
+        await showHome(true);
+      } catch (failure) {
+        document.querySelector('#team-form-error').textContent = failure.message;
+      }
+    }
+
+    function openTeamMemberEditor(teamId, member = null) {
+      const form = document.querySelector('#team-member-form');
+      form.reset();
+      form.elements.teamId.value = teamId;
+      form.elements.memberId.value = member?.id || '';
+      form.elements.name.value = member?.name || '';
+      form.elements.memberType.value = member?.memberType || 'athlete';
+      form.elements.gradeCategory.value = member?.gradeCategory || '';
+      form.elements.events.value = (member?.events || []).join(', ');
+      form.elements.personalBests.value = member?.personalBests || '';
+      form.elements.competitionHistory.value = member?.competitionHistory || '';
+      form.elements.bio.value = member?.bio || '';
+      form.elements.photoConsent.checked = Boolean(member?.photoUrl);
+      form.elements.consentConfirmed.checked = Boolean(member?.consentConfirmed);
+      document.querySelector('#team-member-remove-photo-wrap').hidden = !member?.photoUrl;
+      form.elements.removePhoto.checked = false;
+      document.querySelector('#team-member-dialog-title').textContent = member ? 'プロフィールを編集' : '所属メンバーを登録';
+      document.querySelector('#team-member-form-error').textContent = '';
+      teamMemberDialog.showModal();
+    }
+
+    async function compressTeamPhoto(file) {
+      const imageUrl = URL.createObjectURL(file);
+      try {
+        const image = new Image();
+        image.src = imageUrl;
+        await image.decode();
+        const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+        if (!blob) throw new Error('写真をJPEGに変換できませんでした');
+        if (blob.size > 600 * 1024) {
+          blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.62));
+        }
+        if (!blob || blob.size > 600 * 1024) throw new Error('写真が大きすぎます。小さい画像を選んでください');
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('写真を読み込めませんでした'));
+          reader.readAsDataURL(blob);
+        });
+      } finally {
+        URL.revokeObjectURL(imageUrl);
+      }
+    }
+
+    async function submitTeamMember(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const teamId = String(data.get('teamId'));
+      const memberId = String(data.get('memberId') || '');
+      const payload = {
+        name: data.get('name'),
+        memberType: data.get('memberType'),
+        gradeCategory: data.get('gradeCategory'),
+        events: data.get('events'),
+        personalBests: data.get('personalBests'),
+        competitionHistory: data.get('competitionHistory'),
+        bio: data.get('bio'),
+        photoConsent: form.elements.photoConsent.checked,
+        consentConfirmed: form.elements.consentConfirmed.checked,
+        removePhoto: form.elements.removePhoto.checked,
+      };
+      const error = document.querySelector('#team-member-form-error');
+      error.textContent = '';
+      try {
+        const photo = form.elements.photo.files[0];
+        if (photo) payload.photoData = await compressTeamPhoto(photo);
+        const result = await request(
+          memberId
+            ? `/api/organizer/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`
+            : `/api/organizer/teams/${encodeURIComponent(teamId)}/members`,
+          {
+            method: memberId ? 'PATCH' : 'POST',
+            body: JSON.stringify(payload),
+          },
+        );
+        teamMemberDialog.close();
+        if (result.warning) window.alert(result.warning);
+        await showHome(true);
+      } catch (failure) {
+        error.textContent = failure.message;
+      }
+    }
+
+    async function copyTeamUrl(teamId, button) {
+      const url = new URL(pageUrl(`/teams/${encodeURIComponent(teamId)}`), location.origin).href;
+      try {
+        await navigator.clipboard.writeText(url);
+        button.textContent = 'コピーしました';
+        setTimeout(() => { button.textContent = 'URLをコピー'; }, 1800);
+      } catch {
+        window.prompt('このチームページURLを共有してください', url);
+      }
+    }
+
+    async function deleteTeam(teamId, teamName, admin = false) {
+      const message = `チーム「${teamName}」と所属メンバー全員を削除します。この操作は取り消せません。よろしいですか？`;
+      if (!window.confirm(message)) return;
+      try {
+        const result = await request(`${admin ? '/api/admin' : '/api/organizer'}/teams/${encodeURIComponent(teamId)}`, { method: 'DELETE' });
+        if (result.warning) window.alert(result.warning);
+        if (admin) await refreshAdmin();
+        else await showHome(true);
+      } catch (failure) {
+        window.alert(failure.message);
+      }
+    }
+
+    async function deleteTeamMember(teamId, memberId, memberName, admin = false) {
+      if (!window.confirm(`${memberName} さんの公開プロフィールを削除します。よろしいですか？`)) return;
+      try {
+        const result = await request(
+          `${admin ? '/api/admin' : '/api/organizer'}/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(memberId)}`,
+          { method: 'DELETE' },
+        );
+        if (result.warning) window.alert(result.warning);
+        if (admin) await refreshAdmin();
+        else await showHome(true);
+      } catch (failure) {
+        window.alert(failure.message);
       }
     }
 
@@ -1667,6 +1940,26 @@
       }
     }
 
+    async function loadTeamPage(id, animate = false) {
+      const currentRouteToken = ++routeToken;
+      clearTimeout(racePollTimer);
+      racePollTimer = null;
+      try {
+        const { team } = await request(`/api/teams/${encodeURIComponent(id)}`);
+        if (currentRouteToken !== routeToken) return;
+        app.innerHTML = `
+          <section class="intro dashboard-heading"><div><div class="eyebrow">TEAM PROFILE</div><h1>${escapeHtml(team.name)}</h1><p class="intro-copy">${escapeHtml(team.region || '')}</p></div><a class="secondary" href="${pageUrl('/')}">速報トップへ</a></section>
+          ${team.description ? `<section class="panel"><p>${escapeHtml(team.description)}</p></section>` : ''}
+          <section class="admin-table"><h2>所属メンバー</h2>${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${member.photoUrl ? `<img class="team-profile-photo" src="${escapeHtml(member.photoUrl)}" alt="${escapeHtml(member.name)}のプロフィール写真" loading="lazy">` : ''}<div class="team-member-details"><h3>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h3><p class="portal-meta">${escapeHtml(member.gradeCategory || '')}${member.events?.length ? ` ・ ${member.events.map(escapeHtml).join('、')}` : ''}</p>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div></article>`).join('')}</div>` : '<div class="empty">公開中のプロフィールはありません。</div>'}</section>
+          <p class="hint">プロフィールの掲載は本人（未成年者は保護者）の同意に基づいています。</p>`;
+        animatePage(animate);
+      } catch (failure) {
+        if (currentRouteToken === routeToken) {
+          app.innerHTML = `<div class="empty"><strong>チームページを開けませんでした</strong>${escapeHtml(failure.message)}<p><a href="${pageUrl('/')}">速報トップへ戻る</a></p></div>`;
+        }
+      }
+    }
+
     async function pollRace(id, currentRouteToken) {
       try {
         const [snapshot, maintenance] = await Promise.all([
@@ -1705,6 +1998,11 @@
     }
 
     function showCurrentRoute(animate = false) {
+      const teamPathMatch = routePath().match(/^\/teams\/([0-9a-f-]{36})$/i);
+      if (teamPathMatch) {
+        loadTeamPage(teamPathMatch[1], animate);
+        return;
+      }
       const pathMatch = routePath().match(/^\/r\/([A-Za-z0-9_-]{12})$/);
       const legacyId = new URLSearchParams(location.search).get('race');
       const raceId = pathMatch?.[1] || legacyId;
@@ -1719,6 +2017,10 @@
     }
 
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => eventDialog.close()));
+    document.querySelector('#team-form').addEventListener('submit', submitTeam);
+    document.querySelector('#team-member-form').addEventListener('submit', submitTeamMember);
+    document.querySelector('[data-close-team-dialog]').addEventListener('click', () => teamDialog.close());
+    document.querySelector('[data-close-team-member-dialog]').addEventListener('click', () => teamMemberDialog.close());
     document.querySelector('#event-form').addEventListener('submit', addEvent);
     document.querySelector('#append-athlete-row').addEventListener('click', () => {
       document.querySelector('#athlete-edit-list').insertAdjacentHTML('beforeend', athleteRowMarkup());

@@ -4,6 +4,7 @@ import backend from "../../../backend.mjs";
 const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const allowedOrigin = Deno.env.get("APP_ORIGIN");
+const teamPhotoBucket = "team-profile-photos";
 
 if (!supabaseUrl || !serviceRoleKey) {
   throw new Error("Supabase function secrets are not configured");
@@ -16,6 +17,17 @@ async function databaseRequest(path: string, init?: RequestInit): Promise<Respon
       apikey: serviceRoleKey,
       authorization: `Bearer ${serviceRoleKey}`,
       ...(init?.headers || {}),
+    },
+  });
+}
+
+async function storageRequest(path: string, init: RequestInit): Promise<Response> {
+  return fetch(`${supabaseUrl}/storage/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: serviceRoleKey,
+      authorization: `Bearer ${serviceRoleKey}`,
+      ...(init.headers || {}),
     },
   });
 }
@@ -36,6 +48,23 @@ const database = {
     });
     if (!response.ok) throw new Error(`Could not save application state (${response.status})`);
     return (await response.json()).length === 1;
+  },
+  async uploadTeamPhoto(key: string, bytes: Uint8Array, contentType: string) {
+    const response = await storageRequest(`object/${teamPhotoBucket}/${key}`, {
+      method: "POST",
+      headers: { "content-type": contentType, "x-upsert": "false" },
+      body: bytes,
+    });
+    if (!response.ok) throw new Error(`Could not upload team photo (${response.status})`);
+    return `${supabaseUrl}/storage/v1/object/public/${teamPhotoBucket}/${key}`;
+  },
+  async deleteTeamPhoto(key: string) {
+    const response = await storageRequest(`object/${teamPhotoBucket}`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prefixes: [key] }),
+    });
+    if (!response.ok) throw new Error(`Could not delete team photo (${response.status})`);
   },
 };
 

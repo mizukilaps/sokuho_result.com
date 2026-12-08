@@ -616,8 +616,9 @@ test('subadmins can use their assigned tools but cannot manage administrators or
   const summary = await json(summaryResponse);
   assert.equal(summaryResponse.status, 200);
   assert.equal(summary.isSubadmin, true);
-  assert.deepEqual(summary.permissions, ['support', 'announcements', 'venues', 'organizers', 'races', 'audit']);
+  assert.deepEqual(summary.permissions, ['support', 'announcements', 'venues', 'organizers', 'races', 'audit', 'teams']);
   assert.deepEqual(summary.admins, []);
+  assert.deepEqual(summary.teams, []);
   assert.equal((await request('/api/admin/admins', {
     name: '不許可',
     email: 'forbidden@example.com',
@@ -718,4 +719,129 @@ test('maintenance blocks organizer APIs while preserving public race access and 
   assert.equal(disable.status, 200);
   assert.equal((await json(await request('/api/maintenance'))).enabled, false);
   assert.equal((await request('/api/races', undefined, organizerSession)).status, 200);
+});
+
+test('team profiles enforce ownership and consent, and admin deletion is audited', async () => {
+  const { default: backend } = await import('./backend.mjs?team-profiles');
+  let version = 0;
+  let state = { races: {}, accounts: { users: [], sessions: {} } };
+  const uploadedPhotos = new Map();
+  const deletedPhotos = [];
+  const DB = {
+    async load() {
+      return { version, state: structuredClone(state) };
+    },
+    async compareAndSwap(expectedVersion, nextState) {
+      if (expectedVersion !== version) return false;
+      state = structuredClone(nextState);
+      version += 1;
+      return true;
+    },
+    async uploadTeamPhoto(key, bytes, contentType) {
+      uploadedPhotos.set(key, { bytes, contentType });
+      return `https://photos.example.test/${key}`;
+    },
+    async deleteTeamPhoto(key) {
+      deletedPhotos.push(key);
+      uploadedPhotos.delete(key);
+    },
+  };
+  const env = { DB, ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: 'admin-password-123' };
+  const request = async (path, body, session, method = body ? 'POST' : 'GET') => backend.fetch(new Request(`https://example.test${path}`, {
+    method,
+    headers: {
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      ...(session ? { 'x-sokuho-session': session } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  }), env);
+  const json = async (response) => response.json();
+
+  await request('/api/auth/me');
+  const adminLogin = await request('/api/auth/login', {
+    email: env.ADMIN_EMAIL,
+    password: env.ADMIN_PASSWORD,
+  });
+  const adminSession = adminLogin.headers.get('x-sokuho-session');
+  const ownerRegistration = await request('/api/auth/register', {
+    name: 'チーム運営者',
+    email: 'team-owner@example.com',
+    password: 'team-owner-password-123',
+  });
+  const otherRegistration = await request('/api/auth/register', {
+    name: '別の運営者',
+    email: 'team-other@example.com',
+    password: 'team-other-password-123',
+  });
+  const ownerSession = ownerRegistration.headers.get('x-sokuho-session');
+  const otherSession = otherRegistration.headers.get('x-sokuho-session');
+
+  const createdTeam = await request('/api/organizer/teams', {
+    name: '陸上部',
+    region: '東京都',
+    description: 'チーム紹介',
+  }, ownerSession);
+  assert.equal(createdTeam.status, 201);
+  const team = (await json(createdTeam)).team;
+
+  const missingConsent = await request(`/api/organizer/teams/${team.id}/members`, {
+    name: '未同意の選手',
+    memberType: 'athlete',
+    consentConfirmed: false,
+  }, ownerSession);
+  assert.equal(missingConsent.status, 400);
+
+  const createdMember = await request(`/api/organizer/teams/${team.id}/members`, {
+    name: '選手',
+    memberType: 'athlete',
+    gradeCategory: '高校2年',
+    events: ['100m'],
+    personalBests: '12.34\n11.98',
+    consentConfirmed: true,
+    photoConsent: false,
+    photoData: 'data:image/jpeg;base64,AA==',
+  }, ownerSession);
+  assert.equal(createdMember.status, 400);
+
+  const validMemberResponse = await request(`/api/organizer/teams/${team.id}/members`, {
+    name: '選手',
+    memberType: 'athlete',
+    gradeCategory: '高校2年',
+    events: ['100m'],
+    personalBests: '12.34\n11.98',
+    consentConfirmed: true,
+    photoConsent: true,
+    photoData: 'data:image/jpeg;base64,AA==',
+  }, ownerSession);
+  assert.equal(validMemberResponse.status, 201);
+  const member = (await json(validMemberResponse)).member;
+  assert.match(member.photoUrl, /^https:\/\/photos\.example\.test\//);
+  assert.equal(uploadedPhotos.size, 1);
+
+  assert.equal((await request(`/api/organizer/teams/${team.id}/members/${member.id}`, {
+    name: '別の人',
+    memberType: 'athlete',
+    consentConfirmed: true,
+  }, otherSession, 'PATCH')).status, 403);
+  const publicTeamResponse = await request(`/api/teams/${team.id}`);
+  assert.equal(publicTeamResponse.status, 200);
+  const publicMember = (await json(publicTeamResponse)).team.members[0];
+  assert.equal(publicMember.name, '選手');
+  assert.equal(publicMember.photoUrl, member.photoUrl);
+  assert.equal('consentConfirmed' in publicMember, false);
+
+  const adminSummary = await json(await request('/api/admin/summary', undefined, adminSession));
+  assert.equal(adminSummary.teams[0].id, team.id);
+  assert.equal((await request(`/api/admin/teams/${team.id}`, {
+    name: '管理者からの編集',
+  }, adminSession, 'PATCH')).status, 404);
+  assert.equal((await request(`/api/admin/teams/${team.id}/members/${member.id}`, undefined, adminSession, 'DELETE')).status, 200);
+  assert.equal(deletedPhotos.length, 1);
+  assert.equal(uploadedPhotos.size, 0);
+  assert.equal((await request(`/api/admin/teams/${team.id}`, undefined, adminSession, 'DELETE')).status, 200);
+
+  const finalSummary = await json(await request('/api/admin/summary', undefined, adminSession));
+  assert.equal(finalSummary.teams.length, 0);
+  assert.deepEqual(finalSummary.teamAuditLog.map((entry) => entry.action), ['team_deleted', 'member_deleted']);
+  assert.equal(finalSummary.teamAuditLog[0].actor.name, '管理者');
 });

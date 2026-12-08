@@ -2,7 +2,7 @@ import UN_MEMBER_COUNTRY_CODES from './un-member-country-codes.json' with { type
 
 const SESSION_LIFETIME = 30 * 24 * 60 * 60 * 1000;
 const PASSWORD_ITERATIONS = 120000;
-const SUBADMIN_PERMISSIONS = ['support', 'announcements', 'venues', 'organizers', 'races', 'audit'];
+const SUBADMIN_PERMISSIONS = ['support', 'announcements', 'venues', 'organizers', 'races', 'audit', 'teams'];
 const DEFAULT_MAINTENANCE_MESSAGE = 'メンテナンス中です。復旧までしばらくお待ちください。';
 const encoder = new TextEncoder();
 const countryDisplayNames = new Intl.DisplayNames(['ja'], { type: 'region' });
@@ -152,7 +152,7 @@ function currentUser(state, tokenHash) {
     mustChangePassword: Boolean(user.mustChangePassword),
     isSubadmin: Boolean(user.isSubadmin),
     affiliation: user.affiliation || '',
-    permissions: user.isSubadmin ? user.permissions || [] : [],
+    permissions: user.isSubadmin ? [...new Set([...(user.permissions || []), 'teams'])] : [],
   } : null;
 }
 
@@ -311,12 +311,117 @@ function subadminAccessDenied(user, pathname, method) {
   if (pathname.startsWith('/api/admin/venues') || pathname.startsWith('/api/admin/venue-requests')) {
     return !allowed('venues');
   }
+  if (pathname.startsWith('/api/admin/teams')) {
+    return !allowed('teams') || !['GET', 'DELETE'].includes(method);
+  }
   if (pathname.startsWith('/api/admin/races')) return !allowed('races');
   if (pathname === '/api/support' && method === 'POST') return true;
   if (/^\/api\/support\/[0-9a-f-]{36}\/messages$/i.test(pathname) && method === 'POST') {
     return !allowed('support');
   }
   return pathname.startsWith('/api/admin/');
+}
+
+function publicTeamDetails(team) {
+  return {
+    id: team.id,
+    name: team.name,
+    region: team.region,
+    description: team.description,
+    members: (team.members || []).filter((member) => member.consentConfirmed).map((member) => ({
+      id: member.id,
+      name: member.name,
+      memberType: member.memberType,
+      gradeCategory: member.gradeCategory,
+      events: member.events,
+      personalBests: member.personalBests,
+      competitionHistory: member.competitionHistory,
+      bio: member.bio,
+      photoUrl: member.photoConsent ? member.photoUrl : '',
+    })),
+  };
+}
+
+function recordTeamAudit(state, entry, user) {
+  state.teamAuditLog ||= [];
+  state.teamAuditLog.unshift({
+    id: crypto.randomUUID(),
+    ...entry,
+    actorId: user.id,
+    createdAt: Date.now(),
+  });
+  state.teamAuditLog = state.teamAuditLog.slice(0, 200);
+}
+
+function parseTeamList(value, limit, maxLength) {
+  const entries = Array.isArray(value) ? value : String(value || '').split(/[\n,]/);
+  return entries
+    .map((item) => String(item || '').trim().slice(0, maxLength))
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
+function teamMemberFields(body) {
+  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
+  const memberType = body?.memberType;
+  const gradeCategory = typeof body?.gradeCategory === 'string' ? body.gradeCategory.trim().slice(0, 40) : '';
+  const events = parseTeamList(body?.events, 20, 60);
+  const personalBests = typeof body?.personalBests === 'string' ? body.personalBests.trim().slice(0, 2000) : '';
+  const competitionHistory = typeof body?.competitionHistory === 'string' ? body.competitionHistory.trim().slice(0, 3000) : '';
+  const bio = typeof body?.bio === 'string' ? body.bio.trim().slice(0, 800) : '';
+  if (!name || !['athlete', 'manager'].includes(memberType) || body?.consentConfirmed !== true) return null;
+  return {
+    name,
+    memberType,
+    gradeCategory,
+    events,
+    personalBests,
+    competitionHistory,
+    bio,
+    consentConfirmed: true,
+    consentedAt: Date.now(),
+    photoConsent: body?.photoConsent === true,
+  };
+}
+
+function decodeTeamPhoto(data) {
+  if (typeof data !== 'string') throw new HttpError(400, '写真データを選択してください');
+  const match = data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!match) throw new HttpError(400, '写真はJPEG形式で登録してください');
+  const binary = atob(match[1]);
+  if (!binary.length || binary.length > 600 * 1024) {
+    throw new HttpError(413, '写真の圧縮後サイズは600KB以下にしてください');
+  }
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function uploadTeamPhoto(env, data) {
+  const bytes = decodeTeamPhoto(data);
+  if (typeof env.DB.uploadTeamPhoto !== 'function') {
+    throw new HttpError(503, '写真ストレージが設定されていません');
+  }
+  const key = `${crypto.randomUUID()}.jpg`;
+  const url = await env.DB.uploadTeamPhoto(key, bytes, 'image/jpeg');
+  if (typeof url !== 'string' || !url) throw new HttpError(503, '写真を保存できませんでした');
+  return { key, url };
+}
+
+async function removeTeamPhotos(env, keys) {
+  const uniqueKeys = [...new Set(keys.filter(Boolean))];
+  if (!uniqueKeys.length) return null;
+  if (typeof env.DB.deleteTeamPhoto !== 'function') {
+    return '写真ストレージに接続できず、不要な写真を削除できませんでした。';
+  }
+  const failures = [];
+  for (const key of uniqueKeys) {
+    try {
+      await env.DB.deleteTeamPhoto(key);
+    } catch (error) {
+      console.error('チーム写真を削除できませんでした', key, error);
+      failures.push(key);
+    }
+  }
+  return failures.length ? `${failures.length}件の写真を削除できませんでした。` : null;
 }
 
 async function routeApi(request, env, url, user, tokenHash, initialState) {
@@ -624,6 +729,195 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     });
   }
 
+  const publicTeamMatch = pathname.match(/^\/api\/teams\/([0-9a-f-]{36})$/i);
+  if (publicTeamMatch && request.method === 'GET') {
+    const { state } = await loadState(env);
+    const team = (state.teams || []).find((item) => item.id === publicTeamMatch[1]);
+    if (!team) return reply(404, { error: 'チームページが見つかりません' });
+    return reply(200, { team: publicTeamDetails(team) });
+  }
+
+  if (pathname === '/api/organizer/teams' && request.method === 'GET') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const { state } = await loadState(env);
+    return reply(200, (state.teams || [])
+      .filter((team) => team.ownerId === user.id)
+      .map((team) => ({ ...team, memberCount: (team.members || []).length })));
+  }
+
+  if (pathname === '/api/organizer/teams' && request.method === 'POST') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const body = await requestBody(request);
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
+    const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
+    const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
+    if (!name) return reply(400, { error: 'チーム名を入力してください' });
+    return transact(env, (state) => {
+      state.teams ||= [];
+      const team = {
+        id: crypto.randomUUID(),
+        ownerId: user.id,
+        name,
+        region,
+        description,
+        members: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      state.teams.push(team);
+      const created = reply(201, { team: { ...team, memberCount: 0 } });
+      created.changed = true;
+      return created;
+    });
+  }
+
+  const organizerTeamMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})$/i);
+  if (organizerTeamMatch && request.method === 'PATCH') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const body = await requestBody(request);
+    const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
+    const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
+    const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
+    if (!name) return reply(400, { error: 'チーム名を入力してください' });
+    return transact(env, (state) => {
+      const team = (state.teams || []).find((item) => item.id === organizerTeamMatch[1]);
+      if (!team) return reply(404, { error: 'チームが見つかりません' });
+      if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+      team.name = name;
+      team.region = region;
+      team.description = description;
+      team.updatedAt = Date.now();
+      const updated = reply(200, { team: { ...team, memberCount: (team.members || []).length } });
+      updated.changed = true;
+      return updated;
+    });
+  }
+
+  const organizerTeamMembersMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})\/members$/i);
+  if (organizerTeamMembersMatch && request.method === 'POST') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const body = await requestBody(request);
+    const fields = teamMemberFields(body);
+    if (!fields) return reply(400, { error: '氏名・登録区分と本人または保護者の掲載同意を確認してください' });
+    if (body.photoData && !fields.photoConsent) return reply(400, { error: '顔写真を掲載するには写真の公開同意が必要です' });
+    const { state: initial } = await loadState(env);
+    const initialTeam = (initial.teams || []).find((item) => item.id === organizerTeamMembersMatch[1]);
+    if (!initialTeam) return reply(404, { error: 'チームが見つかりません' });
+    if (initialTeam.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+    const photo = body.photoData ? await uploadTeamPhoto(env, body.photoData) : null;
+    try {
+      const created = await transact(env, (state) => {
+        const team = (state.teams || []).find((item) => item.id === organizerTeamMembersMatch[1]);
+        if (!team) return reply(404, { error: 'チームが見つかりません' });
+        if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+        team.members ||= [];
+        const member = {
+          id: crypto.randomUUID(),
+          ...fields,
+          photoKey: photo?.key || '',
+          photoUrl: photo?.url || '',
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        team.members.push(member);
+        team.updatedAt = Date.now();
+        const response = reply(201, { member: publicTeamDetails(team).members.find((item) => item.id === member.id) });
+        response.changed = true;
+        return response;
+      });
+      if (created.status >= 400 && photo) {
+        created.body.warning = await removeTeamPhotos(env, [photo.key]);
+      }
+      return created;
+    } catch (error) {
+      if (photo) await removeTeamPhotos(env, [photo.key]);
+      throw error;
+    }
+  }
+
+  const organizerTeamMemberMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})$/i);
+  if (organizerTeamMemberMatch && request.method === 'PATCH') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const body = await requestBody(request);
+    const fields = teamMemberFields(body);
+    if (!fields) return reply(400, { error: '氏名・登録区分と本人または保護者の掲載同意を確認してください' });
+    if (body.photoData && !fields.photoConsent) return reply(400, { error: '顔写真を掲載するには写真の公開同意が必要です' });
+    const { state: initial } = await loadState(env);
+    const initialTeam = (initial.teams || []).find((item) => item.id === organizerTeamMemberMatch[1]);
+    const initialMember = initialTeam?.members?.find((item) => item.id === organizerTeamMemberMatch[2]);
+    if (!initialTeam || !initialMember) return reply(404, { error: '所属メンバーが見つかりません' });
+    if (initialTeam.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+    const photo = body.photoData ? await uploadTeamPhoto(env, body.photoData) : null;
+    const removePhoto = body.removePhoto === true || !fields.photoConsent;
+    try {
+      const updated = await transact(env, (state) => {
+        const team = (state.teams || []).find((item) => item.id === organizerTeamMemberMatch[1]);
+        const member = team?.members?.find((item) => item.id === organizerTeamMemberMatch[2]);
+        if (!team || !member) return reply(404, { error: '所属メンバーが見つかりません' });
+        if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+        const previousPhotoKey = member.photoKey;
+        Object.assign(member, fields, { updatedAt: Date.now() });
+        if (photo) {
+          member.photoKey = photo.key;
+          member.photoUrl = photo.url;
+        } else if (removePhoto) {
+          member.photoKey = '';
+          member.photoUrl = '';
+        }
+        team.updatedAt = Date.now();
+        const response = reply(200, { member: publicTeamDetails(team).members.find((item) => item.id === member.id) });
+        response.changed = true;
+        response.photoKeyToDelete = previousPhotoKey !== member.photoKey ? previousPhotoKey : '';
+        return response;
+      });
+      if (updated.status >= 400 && photo) {
+        updated.body.warning = await removeTeamPhotos(env, [photo.key]);
+      } else if (updated.photoKeyToDelete) {
+        updated.body.warning = await removeTeamPhotos(env, [updated.photoKeyToDelete]);
+      }
+      return updated;
+    } catch (error) {
+      if (photo) await removeTeamPhotos(env, [photo.key]);
+      throw error;
+    }
+  }
+
+  if (organizerTeamMemberMatch && request.method === 'DELETE') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const deleted = await transact(env, (state) => {
+      const team = (state.teams || []).find((item) => item.id === organizerTeamMemberMatch[1]);
+      const member = team?.members?.find((item) => item.id === organizerTeamMemberMatch[2]);
+      if (!team || !member) return reply(404, { error: '所属メンバーが見つかりません' });
+      if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+      team.members = team.members.filter((item) => item.id !== member.id);
+      team.updatedAt = Date.now();
+      const response = reply(200, { ok: true });
+      response.changed = true;
+      response.photoKeysToDelete = member.photoKey ? [member.photoKey] : [];
+      return response;
+    });
+    deleted.body.warning = await removeTeamPhotos(env, deleted.photoKeysToDelete || []);
+    return deleted;
+  }
+
+  const organizerTeamDeleteMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})$/i);
+  if (organizerTeamDeleteMatch && request.method === 'DELETE') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const deleted = await transact(env, (state) => {
+      const index = (state.teams || []).findIndex((item) => item.id === organizerTeamDeleteMatch[1]);
+      if (index < 0) return reply(404, { error: 'チームが見つかりません' });
+      const team = state.teams[index];
+      if (team.ownerId !== user.id) return reply(403, { error: 'このチームを削除する権限がありません' });
+      state.teams.splice(index, 1);
+      const response = reply(200, { ok: true });
+      response.changed = true;
+      response.photoKeysToDelete = (team.members || []).map((member) => member.photoKey).filter(Boolean);
+      return response;
+    });
+    deleted.body.warning = await removeTeamPhotos(env, deleted.photoKeysToDelete || []);
+    return deleted;
+  }
+
   if (pathname === '/api/admin/summary' && request.method === 'GET') {
     if (user?.role !== 'admin') return reply(statusForUser(user), { error: '管理者専用です' });
     const { state } = await loadState(env);
@@ -637,6 +931,27 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       admin: accountLabel(state.accounts, user.id),
       isSubadmin,
       permissions,
+      teams: canAccess('teams') ? (state.teams || []).map((team) => ({
+        id: team.id,
+        name: team.name,
+        region: team.region,
+        description: team.description,
+        publicPath: `/teams/${team.id}`,
+        owner: accountLabel(state.accounts, team.ownerId),
+        members: (team.members || []).map((member) => ({
+          id: member.id,
+          name: member.name,
+          memberType: member.memberType,
+          gradeCategory: member.gradeCategory,
+          events: member.events,
+          personalBests: member.personalBests,
+          competitionHistory: member.competitionHistory,
+          bio: member.bio,
+          photoUrl: member.photoConsent ? member.photoUrl : '',
+        })),
+        createdAt: team.createdAt,
+        updatedAt: team.updatedAt,
+      })) : [],
       admins: isSubadmin ? [] : admins.map(({ id, name, email, affiliation, isSubadmin: subadmin, createdAt }) => ({
         id,
         name,
@@ -665,6 +980,10 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         createdAt: race.createdAt,
       })) : [],
       auditLog: canAccess('audit') ? (state.auditLog || []).slice(-100).reverse().map((entry) => ({
+        ...entry,
+        actor: accountLabel(state.accounts, entry.actorId),
+      })) : [],
+      teamAuditLog: canAccess('teams') ? (state.teamAuditLog || []).slice(0, 100).map((entry) => ({
         ...entry,
         actor: accountLabel(state.accounts, entry.actorId),
       })) : [],
@@ -1112,6 +1431,49 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         deleted.changed = true;
         return deleted;
       });
+    }
+    const adminTeamMemberMatch = pathname.match(/^\/api\/admin\/teams\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})$/i);
+    if (adminTeamMemberMatch) {
+      const deleted = await transact(env, (state) => {
+        const team = (state.teams || []).find((item) => item.id === adminTeamMemberMatch[1]);
+        const member = team?.members?.find((item) => item.id === adminTeamMemberMatch[2]);
+        if (!team || !member) return reply(404, { error: '所属メンバーが見つかりません' });
+        team.members = team.members.filter((item) => item.id !== member.id);
+        team.updatedAt = Date.now();
+        recordTeamAudit(state, {
+          action: 'member_deleted',
+          teamId: team.id,
+          teamName: team.name,
+          memberName: member.name,
+        }, user);
+        const response = reply(200, { ok: true });
+        response.changed = true;
+        response.photoKeysToDelete = member.photoKey ? [member.photoKey] : [];
+        return response;
+      });
+      deleted.body.warning = await removeTeamPhotos(env, deleted.photoKeysToDelete || []);
+      return deleted;
+    }
+    const adminTeamMatch = pathname.match(/^\/api\/admin\/teams\/([0-9a-f-]{36})$/i);
+    if (adminTeamMatch) {
+      const deleted = await transact(env, (state) => {
+        const index = (state.teams || []).findIndex((item) => item.id === adminTeamMatch[1]);
+        if (index < 0) return reply(404, { error: 'チームが見つかりません' });
+        const team = state.teams[index];
+        state.teams.splice(index, 1);
+        recordTeamAudit(state, {
+          action: 'team_deleted',
+          teamId: team.id,
+          teamName: team.name,
+          memberCount: (team.members || []).length,
+        }, user);
+        const response = reply(200, { ok: true });
+        response.changed = true;
+        response.photoKeysToDelete = (team.members || []).map((member) => member.photoKey).filter(Boolean);
+        return response;
+      });
+      deleted.body.warning = await removeTeamPhotos(env, deleted.photoKeysToDelete || []);
+      return deleted;
     }
     const adminMatch = pathname.match(/^\/api\/admin\/admins\/([0-9a-f-]{36})$/i);
     if (adminMatch) {
