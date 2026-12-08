@@ -147,7 +147,18 @@
     .portal-item { padding: 16px; border: 1px solid var(--line); background: white; }
     .team-member-card { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid var(--line); background: white; }
     .team-profile-photo { width: 96px; height: 96px; flex: 0 0 96px; border-radius: 12px; object-fit: cover; }
+    .team-avatar-placeholder { display: grid; width: 96px; height: 96px; flex: 0 0 96px; place-content: center; justify-items: center; gap: 5px; border: 1px solid #e4dcef; border-radius: 12px; background: linear-gradient(145deg, #f8f5fb, #eee8f5); color: #766b84; font-size: 10px; }
+    .team-avatar-placeholder svg { width: 40px; height: 40px; fill: #b6a9c5; }
     .team-member-details { flex: 1; min-width: 0; }
+    .team-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .team-fact { padding: 4px 8px; border-radius: 999px; background: #f3eff7; color: #514968; font-size: 11px; }
+    .specialty-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .specialty-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+    .specialty-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 8px 5px 11px; border-radius: 999px; background: #eee9f5; color: #514968; font-size: 12px; }
+    .specialty-chip button { display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #fff; color: #625475; font-size: 16px; }
+    .team-public-heading { padding: clamp(20px, 5vw, 36px); border: 1px solid #ded5e9; border-top: 5px solid var(--forest); background: linear-gradient(130deg, #fff, #f6f1fa); }
+    .team-public-heading h1 { margin: 8px 0; }
+    .team-public-heading .team-facts { margin-top: 14px; }
     .portal-item.important-item { border: 1px solid #e6a1b2; border-left: 5px solid #d83362; background: #fff1f4; }
     .important-label { display: inline-block; margin-left: 6px; padding: 3px 8px; background: #d83362; color: white; font-size: 10px; font-weight: 800; vertical-align: middle; }
     .important-dialog { border: 2px solid #d83362; box-shadow: 0 18px 60px rgba(114, 22, 52, .25); }
@@ -273,7 +284,9 @@
       .sponsor-name { font-size: 9px; }
       .mobile-only { display: inline; }
       .team-member-card { flex-wrap: wrap; }
-      .team-profile-photo { width: 76px; height: 76px; flex-basis: 76px; }
+      .team-profile-photo, .team-avatar-placeholder { width: 76px; height: 76px; flex-basis: 76px; }
+      .team-avatar-placeholder svg { width: 32px; height: 32px; }
+      .specialty-editor { grid-template-columns: minmax(0, 1fr); }
     }
     @media (prefers-reduced-motion: reduce) { #app.page-enter { animation-duration: 1ms; } }
     @media print {
@@ -386,10 +399,14 @@
       <div class="dialog-head"><h2 id="team-dialog-title">チームを作成</h2><button class="secondary" type="button" data-close-team-dialog>閉じる</button></div>
       <div class="dialog-body">
         <input name="id" type="hidden">
-        <div class="field"><label for="team-name">チーム名</label><input id="team-name" name="name" required maxlength="100"></div>
-        <div class="field"><label for="team-region">地域・所属</label><input id="team-region" name="region" maxlength="100" placeholder="例：東京都・○○高校"></div>
+        <div class="field"><label for="team-name">チーム正式名称</label><input id="team-name" name="name" required maxlength="100" placeholder="例：東京都立○○高等学校 陸上競技部"></div>
+        <div class="field"><label for="team-short-name">略称（任意）</label><input id="team-short-name" name="shortName" maxlength="40" placeholder="例：○○高校"></div>
+        <div class="field-grid">
+          <div class="field"><label for="team-region">地域</label><input id="team-region" name="region" maxlength="100" placeholder="例：東京都"></div>
+          <div class="field"><label for="team-affiliation">所属</label><input id="team-affiliation" name="affiliation" maxlength="100" placeholder="例：東京都高等学校体育連盟"></div>
+        </div>
         <div class="field"><label for="team-description">チーム紹介</label><textarea id="team-description" name="description" maxlength="1000"></textarea></div>
-        <p class="hint">チーム名・地域・紹介文は公開チームページに掲載されます。</p>
+        <p class="hint">正式名称、略称、地域、所属はそれぞれ別に登録できます。登録内容は公開チームページに表示されます。</p>
         <p class="error" id="team-form-error" role="alert"></p>
       </div>
       <div class="dialog-actions"><button class="primary" type="submit">保存する</button></div>
@@ -406,10 +423,10 @@
           <div class="field"><label for="team-member-type">登録区分</label><select id="team-member-type" name="memberType"><option value="athlete">選手</option><option value="manager">マネージャー</option></select></div>
           <div class="field"><label for="team-member-grade">学年・年齢区分</label><input id="team-member-grade" name="gradeCategory" maxlength="40" placeholder="例：高2・一般"></div>
         </div>
-        <div class="field"><label for="team-member-events">出場種目（改行またはカンマ区切り）</label><input id="team-member-events" name="events" maxlength="500" placeholder="例：100m, 200m"></div>
-        <div class="field"><label for="team-member-bests">自己ベスト・記録（種目、記録、日付、大会など）</label><textarea id="team-member-bests" name="personalBests" maxlength="2000" placeholder="例：100m 12.34秒（2026/06/01・○○記録会）"></textarea></div>
-        <div class="field"><label for="team-member-history">試合歴・大会結果</label><textarea id="team-member-history" name="competitionHistory" maxlength="3000" placeholder="出場大会、種目、記録・順位など"></textarea></div>
-        <div class="field"><label for="team-member-bio">プロフィール・紹介</label><textarea id="team-member-bio" name="bio" maxlength="800"></textarea></div>
+        <div class="field"><label for="team-member-specialty">専門種目</label><input name="events" type="hidden" value="[]"><div class="specialty-editor"><input id="team-member-specialty" maxlength="60" placeholder="種目を1つ入力（例：100m）"><button class="secondary" id="add-team-member-specialty" type="button">種目を追加</button></div><div class="specialty-chips" id="team-member-specialty-list" aria-live="polite"></div><span class="hint">種目を1つずつ追加してください。種目名の区切り入力は不要です（最大20種目）。</span></div>
+        <div class="field"><label for="team-member-bests">自己ベスト</label><textarea id="team-member-bests" name="personalBests" maxlength="2000" placeholder="1行に1つずつ入力&#10;例：100m 12.34秒（2026/06/01・○○記録会）"></textarea><span class="hint">種目・記録・日付・大会名などを1行ごとに入力できます。</span></div>
+        <div class="field"><label for="team-member-history">試合歴・大会結果</label><textarea id="team-member-history" name="competitionHistory" maxlength="3000" placeholder="1行に1つずつ入力&#10;例：2026年 ○○記録会 100m 12.34秒"></textarea><span class="hint">出場大会・種目・記録や順位を1行ごとに入力できます。</span></div>
+        <div class="field"><label for="team-member-bio">プロフィール・紹介</label><textarea id="team-member-bio" name="bio" maxlength="800" placeholder="公開してよい自己紹介を入力してください"></textarea></div>
         <div class="field"><label for="team-member-photo">顔写真（任意・iPhoneの写真ライブラリから選択できます）</label><input id="team-member-photo" name="photo" type="file" accept="image/*"><span class="hint">写真はJPEGに圧縮して保存します（最大600KB）。写真を外す場合は「現在の写真を削除」を選択してください。</span></div>
         <label class="checkbox-field" id="team-member-remove-photo-wrap" hidden><input name="removePhoto" type="checkbox">現在の写真を削除する</label>
         <label class="checkbox-field"><input name="photoConsent" type="checkbox">本人（未成年者は保護者）の写真公開同意を得ています</label>
@@ -584,12 +601,53 @@
     function renderTeamCards(teams, adminView = false) {
       if (!teams.length) return '<div class="empty">チームはまだ登録されていません。</div>';
       return `<div class="portal-list">${teams.map((team) => `<article class="portal-item">
-        <div class="group-panel-head"><div><h3>${escapeHtml(team.name)}</h3><div class="portal-meta">${escapeHtml(team.region || '地域未設定')} ・ ${team.members.length}名${adminView && team.owner ? ` ・ 登録者: ${escapeHtml(team.owner.name)}` : ''}</div></div>
+        <div class="group-panel-head"><div><h3>${escapeHtml(team.name)}${team.shortName ? ` <span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}</h3><div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}<span class="team-fact">メンバー ${team.members.length}名</span>${adminView && team.owner ? `<span class="team-fact">登録者: ${escapeHtml(team.owner.name)}</span>` : ''}</div></div>
         <div class="portal-actions">${adminView ? `<button class="danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>` : `<button class="secondary" type="button" data-edit-team="${team.id}">チーム情報を編集</button><button class="secondary" type="button" data-add-team-member="${team.id}">メンバーを追加</button><button class="danger" type="button" data-organizer-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>`}</div></div>
-        <p>${escapeHtml(team.description || '')}</p>
+        ${team.description ? `<p>${formatTeamText(team.description)}</p>` : ''}
         <p class="portal-meta">公開ページ: <a href="${pageUrl(team.publicPath || `/teams/${team.id}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(team.publicPath || `/teams/${team.id}`), location.origin).href)}</a>${adminView ? '' : ` <button class="secondary" type="button" data-copy-team-url="${team.id}">URLをコピー</button>`}</p>
-        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${member.photoUrl ? `<img class="team-profile-photo" src="${escapeHtml(member.photoUrl)}" alt="${escapeHtml(member.name)}のプロフィール写真" loading="lazy">` : ''}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4><p class="portal-meta">${escapeHtml(member.gradeCategory || '区分未設定')}${member.events?.length ? ` ・ ${member.events.map(escapeHtml).join('、')}` : ''}</p>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div>${adminView ? `<button class="danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button>` : `<div class="portal-actions"><button class="secondary" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">編集</button><button class="danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button></div>`}</article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
+        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4><div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div>${adminView ? `<button class="danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button>` : `<div class="portal-actions"><button class="secondary" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">編集</button><button class="danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button></div>`}</article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
       </article>`).join('')}</div>`;
+    }
+
+    function profileAvatarMarkup(member) {
+      if (member.photoUrl) {
+        return `<img class="team-profile-photo" src="${escapeHtml(member.photoUrl)}" alt="${escapeHtml(member.name)}のプロフィール写真" loading="lazy">`;
+      }
+      return `<div class="team-avatar-placeholder" role="img" aria-label="${escapeHtml(member.name)}の写真は未登録です"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="21" r="13"></circle><path d="M8 59c1-14 10-22 24-22s23 8 24 22H8z"></path></svg><span>写真未登録</span></div>`;
+    }
+
+    function renderSpecialties(values) {
+      const form = document.querySelector('#team-member-form');
+      const list = document.querySelector('#team-member-specialty-list');
+      const specialties = [...new Set(values.map((value) => String(value).trim()).filter(Boolean))].slice(0, 20);
+      form.elements.events.value = JSON.stringify(specialties);
+      list.innerHTML = specialties.map((specialty, index) => `<span class="specialty-chip">${escapeHtml(specialty)}<button type="button" data-remove-specialty="${index}" aria-label="${escapeHtml(specialty)}を削除">×</button></span>`).join('');
+      list.querySelectorAll('[data-remove-specialty]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const current = JSON.parse(form.elements.events.value);
+          current.splice(Number(button.dataset.removeSpecialty), 1);
+          renderSpecialties(current);
+        });
+      });
+    }
+
+    function addSpecialty() {
+      const form = document.querySelector('#team-member-form');
+      const input = document.querySelector('#team-member-specialty');
+      const value = input.value.trim().slice(0, 60);
+      const current = JSON.parse(form.elements.events.value || '[]');
+      if (!value || current.includes(value)) {
+        if (current.length >= 20) document.querySelector('#team-member-form-error').textContent = '専門種目は20件まで登録できます';
+        return;
+      }
+      if (current.length >= 20) {
+        document.querySelector('#team-member-form-error').textContent = '専門種目は20件まで登録できます';
+        return;
+      }
+      renderSpecialties([...current, value]);
+      input.value = '';
+      input.focus();
+      document.querySelector('#team-member-form-error').textContent = '';
     }
 
     function renderOrganizer(races, portal, teams, animate = false) {
@@ -628,7 +686,7 @@
         </section>
         ${portal.venueRequests.length ? `<div class="portal-list">${portal.venueRequests.map((item) => `<article class="portal-item"><h3>${escapeHtml(item.country)} ・ ${escapeHtml(item.name)} <span class="status-label">${venueRequestStatusLabel(item.status)}</span></h3><div class="portal-meta">${escapeHtml(item.raceTitle)} ・ 申請 ${new Date(item.createdAt).toLocaleString('ja-JP')}</div><p>所在地: ${escapeHtml(item.location)}</p><p>申請理由: ${escapeHtml(item.reason)}</p><p><a href="${escapeHtml(item.website)}" target="_blank" rel="noopener noreferrer">提出した公式情報を確認</a></p>${item.adminNote ? `<div class="portal-message admin-message">管理者からの回答: ${escapeHtml(item.adminNote)}</div>` : ''}</article>`).join('')}</div>` : '<div class="empty">会場申請はまだありません。</div>'}
         </section>
-        <section class="admin-table"><h2>チーム・所属メンバー</h2><p class="hint">チームページを作成し、選手・マネージャーのプロフィールを登録できます。登録したプロフィールは公開URLで閲覧できます。</p><button class="primary" id="create-team-button" type="button">チームページを作成</button>${renderTeamCards(teams)}</section>
+        <section class="admin-table"><h2>チーム・所属メンバー</h2><p class="hint">正式名称・略称・地域・所属を分けて登録できます。選手・マネージャーのプロフィールと公開ページを管理します。以前の「東京都・学校名」のような地域欄は、都道府県名を判別できる場合に地域と所属へ分けて表示します。正式名称や略称が古い場合は「チーム情報を編集」から修正してください。</p><button class="primary" id="create-team-button" type="button">チームページを作成</button>${renderTeamCards(teams)}</section>
         <section class="panel create-layout">
           <form class="create-form" id="create-form">
             <h2 class="section-title">大会を作成</h2>
@@ -1393,7 +1451,9 @@
       form.reset();
       form.elements.id.value = team?.id || '';
       form.elements.name.value = team?.name || '';
+      form.elements.shortName.value = team?.shortName || '';
       form.elements.region.value = team?.region || '';
+      form.elements.affiliation.value = team?.affiliation || '';
       form.elements.description.value = team?.description || '';
       document.querySelector('#team-dialog-title').textContent = team ? 'チーム情報を編集' : 'チームページを作成';
       document.querySelector('#team-form-error').textContent = '';
@@ -1407,7 +1467,9 @@
       const id = String(data.get('id') || '');
       const payload = {
         name: data.get('name'),
+        shortName: data.get('shortName'),
         region: data.get('region'),
+        affiliation: data.get('affiliation'),
         description: data.get('description'),
       };
       try {
@@ -1430,11 +1492,12 @@
       form.elements.name.value = member?.name || '';
       form.elements.memberType.value = member?.memberType || 'athlete';
       form.elements.gradeCategory.value = member?.gradeCategory || '';
-      form.elements.events.value = (member?.events || []).join(', ');
+      document.querySelector('#team-member-specialty').value = '';
+      renderSpecialties(member?.events || []);
       form.elements.personalBests.value = member?.personalBests || '';
       form.elements.competitionHistory.value = member?.competitionHistory || '';
       form.elements.bio.value = member?.bio || '';
-      form.elements.photoConsent.checked = Boolean(member?.photoUrl);
+      form.elements.photoConsent.checked = Boolean(member?.photoConsent);
       form.elements.consentConfirmed.checked = Boolean(member?.consentConfirmed);
       document.querySelector('#team-member-remove-photo-wrap').hidden = !member?.photoUrl;
       form.elements.removePhoto.checked = false;
@@ -1481,7 +1544,7 @@
         name: data.get('name'),
         memberType: data.get('memberType'),
         gradeCategory: data.get('gradeCategory'),
-        events: data.get('events'),
+        events: JSON.parse(String(data.get('events') || '[]')),
         personalBests: data.get('personalBests'),
         competitionHistory: data.get('competitionHistory'),
         bio: data.get('bio'),
@@ -1948,9 +2011,8 @@
         const { team } = await request(`/api/teams/${encodeURIComponent(id)}`);
         if (currentRouteToken !== routeToken) return;
         app.innerHTML = `
-          <section class="intro dashboard-heading"><div><div class="eyebrow">TEAM PROFILE</div><h1>${escapeHtml(team.name)}</h1><p class="intro-copy">${escapeHtml(team.region || '')}</p></div><a class="secondary" href="${pageUrl('/')}">速報トップへ</a></section>
-          ${team.description ? `<section class="panel"><p>${escapeHtml(team.description)}</p></section>` : ''}
-          <section class="admin-table"><h2>所属メンバー</h2>${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${member.photoUrl ? `<img class="team-profile-photo" src="${escapeHtml(member.photoUrl)}" alt="${escapeHtml(member.name)}のプロフィール写真" loading="lazy">` : ''}<div class="team-member-details"><h3>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h3><p class="portal-meta">${escapeHtml(member.gradeCategory || '')}${member.events?.length ? ` ・ ${member.events.map(escapeHtml).join('、')}` : ''}</p>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div></article>`).join('')}</div>` : '<div class="empty">公開中のプロフィールはありません。</div>'}</section>
+          <section class="team-public-heading"><div class="eyebrow">チームページ</div><h1>${escapeHtml(team.name)}</h1>${team.shortName ? `<span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}<div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}</div>${team.description ? `<p>${formatTeamText(team.description)}</p>` : ''}<a class="secondary" href="${pageUrl('/')}">速報トップへ</a></section>
+          <section class="admin-table"><h2>選手・マネージャー</h2>${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h3>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h3><div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴・大会結果</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div></article>`).join('')}</div>` : '<div class="empty">公開中のプロフィールはありません。</div>'}</section>
           <p class="hint">プロフィールの掲載は本人（未成年者は保護者）の同意に基づいています。</p>`;
         animatePage(animate);
       } catch (failure) {
@@ -2019,6 +2081,13 @@
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => eventDialog.close()));
     document.querySelector('#team-form').addEventListener('submit', submitTeam);
     document.querySelector('#team-member-form').addEventListener('submit', submitTeamMember);
+    document.querySelector('#add-team-member-specialty').addEventListener('click', addSpecialty);
+    document.querySelector('#team-member-specialty').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addSpecialty();
+      }
+    });
     document.querySelector('[data-close-team-dialog]').addEventListener('click', () => teamDialog.close());
     document.querySelector('[data-close-team-member-dialog]').addEventListener('click', () => teamMemberDialog.close());
     document.querySelector('#event-form').addEventListener('submit', addEvent);

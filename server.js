@@ -253,10 +253,13 @@ function recordTeamAudit(accounts, entry, user) {
 }
 
 function publicTeamDetails(team) {
+  const { region, affiliation } = teamProfileFields(team);
   return {
     id: team.id,
     name: team.name,
-    region: team.region,
+    shortName: team.shortName || '',
+    region,
+    affiliation,
     description: team.description,
     members: (team.members || []).filter((member) => member.consentConfirmed).map((member) => ({
       id: member.id,
@@ -270,6 +273,16 @@ function publicTeamDetails(team) {
       photoUrl: member.photoConsent ? member.photoUrl : '',
     })),
   };
+}
+
+function teamProfileFields(team) {
+  let region = team.region || '';
+  let affiliation = team.affiliation || '';
+  if (!affiliation) {
+    const legacyCombined = region.match(/^(.+?(?:都|道|府|県))\s*[・/／]\s*(.+)$/);
+    if (legacyCombined) [, region, affiliation] = legacyCombined;
+  }
+  return { region, affiliation };
 }
 
 function parseTeamList(value, limit, maxLength) {
@@ -950,7 +963,7 @@ const server = http.createServer((request, response) => {
     }
     sendJson(response, 200, (readAccounts().teams || [])
       .filter((team) => team.ownerId === user.id)
-      .map((team) => ({ ...team, memberCount: (team.members || []).length })));
+      .map((team) => ({ ...team, ...teamProfileFields(team), shortName: team.shortName || '', memberCount: (team.members || []).length })));
     return;
   }
 
@@ -961,19 +974,23 @@ const server = http.createServer((request, response) => {
     }
     readBody(request).then((body) => {
       const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
+      const shortName = typeof body?.shortName === 'string' ? body.shortName.trim().slice(0, 40) : '';
       const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
+      const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 100) : '';
       const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
       if (!name) {
         sendJson(response, 400, { error: 'チーム名を入力してください' });
         return;
       }
+      const profileFields = teamProfileFields({ region, affiliation });
       const accounts = readAccounts();
       accounts.teams ||= [];
       const team = {
         id: crypto.randomUUID(),
         ownerId: user.id,
         name,
-        region,
+        shortName,
+        ...profileFields,
         description,
         members: [],
         createdAt: Date.now(),
@@ -994,7 +1011,9 @@ const server = http.createServer((request, response) => {
     }
     readBody(request).then((body) => {
       const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
+      const shortName = typeof body?.shortName === 'string' ? body.shortName.trim().slice(0, 40) : '';
       const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
+      const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 100) : '';
       const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
       if (!name) {
         sendJson(response, 400, { error: 'チーム名を入力してください' });
@@ -1011,7 +1030,9 @@ const server = http.createServer((request, response) => {
         return;
       }
       team.name = name;
+      team.shortName = shortName;
       team.region = region;
+      team.affiliation = affiliation;
       team.description = description;
       team.updatedAt = Date.now();
       saveAccounts(accounts);
@@ -1364,7 +1385,8 @@ const server = http.createServer((request, response) => {
       teams: canAccess('teams') ? (accounts.teams || []).map((team) => ({
         id: team.id,
         name: team.name,
-        region: team.region,
+        shortName: team.shortName || '',
+        ...teamProfileFields(team),
         description: team.description,
         publicPath: `/teams/${team.id}`,
         owner: accountLabel(accounts, team.ownerId),

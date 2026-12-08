@@ -777,12 +777,16 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   const otherSession = otherRegistration.headers.get('x-sokuho-session');
 
   const createdTeam = await request('/api/organizer/teams', {
-    name: '陸上部',
-    region: '東京都',
+    name: '東京都立○○高等学校 陸上競技部',
+    shortName: '○○高校',
+    region: '東京都・東京都立○○高等学校',
     description: 'チーム紹介',
   }, ownerSession);
   assert.equal(createdTeam.status, 201);
   const team = (await json(createdTeam)).team;
+  assert.equal(team.shortName, '○○高校');
+  assert.equal(team.region, '東京都');
+  assert.equal(team.affiliation, '東京都立○○高等学校');
 
   const missingConsent = await request(`/api/organizer/teams/${team.id}/members`, {
     name: '未同意の選手',
@@ -825,10 +829,28 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   }, otherSession, 'PATCH')).status, 403);
   const publicTeamResponse = await request(`/api/teams/${team.id}`);
   assert.equal(publicTeamResponse.status, 200);
-  const publicMember = (await json(publicTeamResponse)).team.members[0];
+  const publicTeam = (await json(publicTeamResponse)).team;
+  assert.equal(publicTeam.name, '東京都立○○高等学校 陸上競技部');
+  assert.equal(publicTeam.shortName, '○○高校');
+  assert.equal(publicTeam.region, '東京都');
+  assert.equal(publicTeam.affiliation, '東京都立○○高等学校');
+  const publicMember = publicTeam.members[0];
   assert.equal(publicMember.name, '選手');
   assert.equal(publicMember.photoUrl, member.photoUrl);
   assert.equal('consentConfirmed' in publicMember, false);
+
+  const updatedTeam = await request(`/api/organizer/teams/${team.id}`, {
+    name: '東京都立○○高等学校 陸上競技部',
+    shortName: '○○陸上部',
+    region: '東京都',
+    affiliation: '東京都高等学校体育連盟',
+    description: '更新後の紹介',
+  }, ownerSession, 'PATCH');
+  assert.equal(updatedTeam.status, 200);
+  const updatedTeamProfile = (await json(updatedTeam)).team;
+  assert.equal(updatedTeamProfile.shortName, '○○陸上部');
+  assert.equal(updatedTeamProfile.region, '東京都');
+  assert.equal(updatedTeamProfile.affiliation, '東京都高等学校体育連盟');
 
   const adminSummary = await json(await request('/api/admin/summary', undefined, adminSession));
   assert.equal(adminSummary.teams[0].id, team.id);

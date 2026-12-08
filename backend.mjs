@@ -323,10 +323,13 @@ function subadminAccessDenied(user, pathname, method) {
 }
 
 function publicTeamDetails(team) {
+  const { region, affiliation } = teamProfileFields(team);
   return {
     id: team.id,
     name: team.name,
-    region: team.region,
+    shortName: team.shortName || '',
+    region,
+    affiliation,
     description: team.description,
     members: (team.members || []).filter((member) => member.consentConfirmed).map((member) => ({
       id: member.id,
@@ -340,6 +343,16 @@ function publicTeamDetails(team) {
       photoUrl: member.photoConsent ? member.photoUrl : '',
     })),
   };
+}
+
+function teamProfileFields(team) {
+  let region = team.region || '';
+  let affiliation = team.affiliation || '';
+  if (!affiliation) {
+    const legacyCombined = region.match(/^(.+?(?:都|道|府|県))\s*[・/／]\s*(.+)$/);
+    if (legacyCombined) [, region, affiliation] = legacyCombined;
+  }
+  return { region, affiliation };
 }
 
 function recordTeamAudit(state, entry, user) {
@@ -742,23 +755,27 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const { state } = await loadState(env);
     return reply(200, (state.teams || [])
       .filter((team) => team.ownerId === user.id)
-      .map((team) => ({ ...team, memberCount: (team.members || []).length })));
+      .map((team) => ({ ...team, ...teamProfileFields(team), shortName: team.shortName || '', memberCount: (team.members || []).length })));
   }
 
   if (pathname === '/api/organizer/teams' && request.method === 'POST') {
     if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
     const body = await requestBody(request);
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
+    const shortName = typeof body?.shortName === 'string' ? body.shortName.trim().slice(0, 40) : '';
     const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
+    const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 100) : '';
     const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
     if (!name) return reply(400, { error: 'チーム名を入力してください' });
+    const profileFields = teamProfileFields({ region, affiliation });
     return transact(env, (state) => {
       state.teams ||= [];
       const team = {
         id: crypto.randomUUID(),
         ownerId: user.id,
         name,
-        region,
+        shortName,
+        ...profileFields,
         description,
         members: [],
         createdAt: Date.now(),
@@ -776,7 +793,9 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
     const body = await requestBody(request);
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
+    const shortName = typeof body?.shortName === 'string' ? body.shortName.trim().slice(0, 40) : '';
     const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
+    const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 100) : '';
     const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
     if (!name) return reply(400, { error: 'チーム名を入力してください' });
     return transact(env, (state) => {
@@ -784,7 +803,9 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       if (!team) return reply(404, { error: 'チームが見つかりません' });
       if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
       team.name = name;
+      team.shortName = shortName;
       team.region = region;
+      team.affiliation = affiliation;
       team.description = description;
       team.updatedAt = Date.now();
       const updated = reply(200, { team: { ...team, memberCount: (team.members || []).length } });
@@ -934,7 +955,8 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       teams: canAccess('teams') ? (state.teams || []).map((team) => ({
         id: team.id,
         name: team.name,
-        region: team.region,
+        shortName: team.shortName || '',
+        ...teamProfileFields(team),
         description: team.description,
         publicPath: `/teams/${team.id}`,
         owner: accountLabel(state.accounts, team.ownerId),
