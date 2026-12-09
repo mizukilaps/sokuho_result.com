@@ -140,6 +140,11 @@
     .announcement-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
     .announcement-heading h3 { margin-top: 0; }
     .announcement-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .announcement-filter { display: flex; gap: 20px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+    .announcement-filter button { min-height: 38px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .announcement-filter button[aria-pressed="true"] { border-bottom-color: var(--forest); color: var(--forest-dark); }
+    .announcement-filter button:hover { color: var(--forest-dark); }
+    [data-announcement-panel][hidden] { display: none; }
     .icon-button { display: inline-grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; padding: 0; border: 1px solid #cfc5dc; background: white; color: var(--forest); }
     .icon-button:hover, .icon-button:focus-visible { background: var(--canvas); }
     .icon-button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -157,6 +162,14 @@
     .maintenance-banner p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; white-space: pre-wrap; }
     .portal-list { display: grid; gap: 12px; margin-top: 14px; }
     .portal-item { padding: 16px; border: 1px solid var(--line); background: white; }
+    .team-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+    .team-action, .team-copy-action { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: transparent; color: var(--forest); font-size: 12px; font-weight: 700; text-align: left; }
+    .team-action:hover, .team-copy-action:hover { background: transparent; color: var(--forest-dark); text-decoration: underline; text-underline-offset: 3px; }
+    .team-action svg, .team-copy-action svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .team-action-danger { color: #a63d2d; }
+    .team-url-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; margin: 10px 0; }
+    .team-public-url { overflow-wrap: anywhere; }
+    .team-member-actions { flex: 0 0 auto; align-self: flex-start; }
     .team-member-card { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid var(--line); background: white; }
     .team-profile-photo { width: 96px; height: 96px; flex: 0 0 96px; border-radius: 12px; object-fit: cover; }
     .team-avatar-placeholder { display: grid; width: 96px; height: 96px; flex: 0 0 96px; place-content: center; justify-items: center; gap: 5px; border: 1px solid #e4dcef; border-radius: 12px; background: linear-gradient(145deg, #f8f5fb, #eee8f5); color: #766b84; font-size: 10px; }
@@ -264,6 +277,7 @@
       .organizer-sidebar nav { grid-auto-columns: max-content; grid-auto-flow: column; grid-template-columns: none; overflow-x: auto; }
       .organizer-sidebar a { grid-template-columns: 18px auto; padding: 9px 11px; white-space: nowrap; }
       .announcement-heading { align-items: start; }
+      .team-member-actions { gap: 4px 12px; }
       .group-panel { padding: 15px; }
       .group-panel-head { flex-direction: column; }
       .group-invite-form { align-items: stretch; flex-direction: column; }
@@ -614,14 +628,24 @@
       document.querySelector('#auth-form').addEventListener('submit', submitAuth);
     }
 
+    function teamActionIcon(name) {
+      const paths = {
+        copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4"/>',
+        edit: '<path d="m14 5 5 5M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/>',
+        add: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 12-7m3 2v6m-3-3h6"/>',
+        delete: '<path d="M4 7h16m-10 4v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/>',
+      };
+      return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || ''}</svg>`;
+    }
+
     function renderTeamCards(teams, adminView = false) {
       if (!teams.length) return '<div class="empty">チームはまだ登録されていません。</div>';
       return `<div class="portal-list">${teams.map((team) => `<article class="portal-item">
         <div class="group-panel-head"><div><h3>${escapeHtml(team.name)}${team.shortName ? ` <span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}</h3><div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}<span class="team-fact">メンバー ${team.members.length}名</span>${adminView && team.owner ? `<span class="team-fact">登録者: ${escapeHtml(team.owner.name)}</span>` : ''}</div></div>
-        <div class="portal-actions">${adminView ? `<button class="danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>` : `<button class="secondary" type="button" data-edit-team="${team.id}">チーム情報を編集</button><button class="secondary" type="button" data-add-team-member="${team.id}">メンバーを追加</button><button class="danger" type="button" data-organizer-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>`}</div></div>
+        <div class="${adminView ? 'portal-actions' : 'team-actions'}">${adminView ? `<button class="danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>` : `<button class="team-action" type="button" data-edit-team="${team.id}">${teamActionIcon('edit')}<span>チーム情報を編集</span></button><button class="team-action" type="button" data-add-team-member="${team.id}">${teamActionIcon('add')}<span>メンバーを追加</span></button><button class="team-action team-action-danger" type="button" data-organizer-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">${teamActionIcon('delete')}<span>チーム削除</span></button>`}</div></div>
         ${team.description ? `<p>${formatTeamText(team.description)}</p>` : ''}
-        <p class="portal-meta">公開ページ: <a href="${pageUrl(team.publicPath || `/teams/${team.id}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(team.publicPath || `/teams/${team.id}`), location.origin).href)}</a>${adminView ? '' : ` <button class="secondary" type="button" data-copy-team-url="${team.id}">URLをコピー</button>`}</p>
-        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4><div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div>${adminView ? `<button class="danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button>` : `<div class="portal-actions"><button class="secondary" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">編集</button><button class="danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button></div>`}</article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
+        <p class="portal-meta team-url-row"><span>公開ページ</span><a class="team-public-url" href="${pageUrl(team.publicPath || `/teams/${team.id}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(team.publicPath || `/teams/${team.id}`), location.origin).href)}</a>${adminView ? '' : `<button class="team-copy-action" type="button" title="URLをコピー" aria-label="${escapeHtml(team.name)}の公開URLをコピー" data-copy-team-url="${team.id}">${teamActionIcon('copy')}<span data-copy-label>URLをコピー</span></button>`}</p>
+        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4><div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div>${adminView ? `<button class="danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button>` : `<div class="team-actions team-member-actions"><button class="team-action" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">${teamActionIcon('edit')}<span>編集</span></button><button class="team-action team-action-danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">${teamActionIcon('delete')}<span>削除</span></button></div>`}</article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
       </article>`).join('')}</div>`;
     }
 
@@ -691,15 +715,13 @@
         <section class="intro dashboard-heading"><div><div class="eyebrow">運営者ページ</div><h1>${escapeHtml(currentUser.name)} さん</h1><p class="intro-copy">大会の作成と速報記録を管理します。</p></div><button class="secondary" id="logout-button">ログアウト</button></section>
         <div class="organizer-layout"><aside class="admin-sidebar organizer-sidebar" aria-label="運営者メニュー"><h2>運営メニュー</h2><nav>
           <a href="${pageUrl('/')}#organizer-announcements">${organizerIcon('announcement')}<span>お知らせ</span></a>
-          <a href="${pageUrl('/')}#organizer-hidden-announcements">${organizerIcon('hidden')}<span>非表示のお知らせ</span></a>
           <a href="${pageUrl('/')}#organizer-support">${organizerIcon('support')}<span>お問い合わせ</span></a>
           <a href="${pageUrl('/')}#organizer-venue-requests">${organizerIcon('venue')}<span>会場申請</span></a>
           <a href="${pageUrl('/')}#organizer-teams">${organizerIcon('teams')}<span>チーム</span></a>
           <a href="${pageUrl('/')}#organizer-create-race">${organizerIcon('create')}<span>大会を作成</span></a>
           <a href="${pageUrl('/')}#organizer-races">${organizerIcon('races')}<span>担当大会</span></a>
         </nav></aside><div class="organizer-content">
-        <section class="admin-table" id="organizer-announcements" data-organizer-section="organizer-announcements"><h2>アップデートのお知らせ</h2>${portal.announcements.some((item) => !item.hidden) ? `<div class="portal-list">${portal.announcements.filter((item) => !item.hidden).map((item) => renderOrganizerAnnouncement(item)).join('')}</div>` : '<div class="empty">表示中のお知らせはありません。</div>'}</section>
-        <section class="admin-table" id="organizer-hidden-announcements" data-organizer-section="organizer-hidden-announcements"><h2>非表示のお知らせ</h2>${portal.announcements.some((item) => item.hidden) ? `<div class="portal-list">${portal.announcements.filter((item) => item.hidden).map((item) => renderOrganizerAnnouncement(item, true)).join('')}</div>` : '<div class="empty">非表示のお知らせはありません。</div>'}</section>
+        <section class="admin-table" id="organizer-announcements" data-organizer-section="organizer-announcements"><h2>アップデートのお知らせ</h2><div class="announcement-filter" role="group" aria-label="お知らせの表示"><button type="button" data-announcement-view="visible" aria-pressed="${organizerAnnouncementView === 'visible'}">表示中 <span>${portal.announcements.filter((item) => !item.hidden).length}</span></button><button type="button" data-announcement-view="hidden" aria-pressed="${organizerAnnouncementView === 'hidden'}">非表示 <span>${portal.announcements.filter((item) => item.hidden).length}</span></button></div><div data-announcement-panel="visible" ${organizerAnnouncementView === 'visible' ? '' : 'hidden'}>${portal.announcements.some((item) => !item.hidden) ? `<div class="portal-list">${portal.announcements.filter((item) => !item.hidden).map((item) => renderOrganizerAnnouncement(item)).join('')}</div>` : '<div class="empty">表示中のお知らせはありません。</div>'}</div><div data-announcement-panel="hidden" ${organizerAnnouncementView === 'hidden' ? '' : 'hidden'}>${portal.announcements.some((item) => item.hidden) ? `<div class="portal-list">${portal.announcements.filter((item) => item.hidden).map((item) => renderOrganizerAnnouncement(item, true)).join('')}</div>` : '<div class="empty">非表示のお知らせはありません。</div>'}</div></section>
         <section class="admin-table" id="organizer-support" data-organizer-section="organizer-support"><h2>お問い合わせ</h2>
           <section class="group-panel">
             <form id="support-form">
@@ -778,6 +800,9 @@
       document.querySelectorAll('[data-copy-team-url]').forEach((button) => {
         button.addEventListener('click', () => copyTeamUrl(button.dataset.copyTeamUrl, button));
       });
+      document.querySelectorAll('[data-announcement-view]').forEach((button) => {
+        button.addEventListener('click', () => activateOrganizerAnnouncementView(button.dataset.announcementView));
+      });
       document.querySelectorAll('.support-reply-form').forEach((form) => form.addEventListener('submit', submitSupportReply));
       document.querySelectorAll('[data-read-announcement]').forEach((button) => {
         button.addEventListener('click', () => markAnnouncementRead(button.dataset.readAnnouncement));
@@ -827,7 +852,18 @@
       });
     }
 
+    function activateOrganizerAnnouncementView(view) {
+      organizerAnnouncementView = view === 'hidden' ? 'hidden' : 'visible';
+      document.querySelectorAll('[data-announcement-view]').forEach((button) => {
+        button.setAttribute('aria-pressed', String(button.dataset.announcementView === organizerAnnouncementView));
+      });
+      document.querySelectorAll('[data-announcement-panel]').forEach((panel) => {
+        panel.hidden = panel.dataset.announcementPanel !== organizerAnnouncementView;
+      });
+    }
+
     let oneTimePassword = null;
+    let organizerAnnouncementView = 'visible';
 
     function auditSnapshotSummary(snapshot) {
       if (Array.isArray(snapshot)) return snapshot.map((event) => `${event.name}${event.round ? ` (${event.round})` : ''}`).join(' → ');
@@ -1668,8 +1704,9 @@
       const url = new URL(pageUrl(`/teams/${encodeURIComponent(teamId)}`), location.origin).href;
       try {
         await navigator.clipboard.writeText(url);
-        button.textContent = 'コピーしました';
-        setTimeout(() => { button.textContent = 'URLをコピー'; }, 1800);
+        const label = button.querySelector('[data-copy-label]');
+        label.textContent = 'コピーしました';
+        setTimeout(() => { label.textContent = 'URLをコピー'; }, 1800);
       } catch {
         window.prompt('このチームページURLを共有してください', url);
       }
