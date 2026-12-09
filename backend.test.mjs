@@ -454,6 +454,20 @@ test('admins can manage UN-member country venues and review organizer venue requ
     status: 'rejected',
     adminNote: '公式情報を確認できませんでした。',
   }, adminSession, 'PATCH')).status, 200);
+
+  const { raceId, ...standaloneRequestDetails } = requestDetails;
+  const standaloneRequestResponse = await request('/api/organizer/venue-requests', {
+    ...standaloneRequestDetails,
+    location: '東京都世田谷区',
+    name: '大会未指定の会場',
+  }, organizerSession);
+  const standaloneRequest = (await json(standaloneRequestResponse)).venueRequest;
+  assert.equal(standaloneRequestResponse.status, 201);
+  assert.equal(standaloneRequest.raceId, null);
+  assert.equal(standaloneRequest.raceTitle, '大会未指定');
+  assert.equal((await request(`/api/admin/venue-requests/${standaloneRequest.id}`, {
+    status: 'approved',
+  }, adminSession, 'PATCH')).status, 200);
 });
 
 test('admins can manage admin and organizer accounts with protected primary access', async () => {

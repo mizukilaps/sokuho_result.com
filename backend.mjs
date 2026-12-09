@@ -627,7 +627,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const location = typeof body?.location === 'string' ? body.location.trim().slice(0, 150) : '';
     const website = typeof body?.website === 'string' ? body.website.trim().slice(0, 500) : '';
     const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 2000) : '';
-    const raceId = typeof body?.raceId === 'string' ? body.raceId : '';
+    const raceId = typeof body?.raceId === 'string' && body.raceId ? body.raceId : null;
     if (!UN_MEMBER_COUNTRY_CODES.includes(countryCode) || !name || !location || reason.length < 20) {
       return reply(400, { error: '国、会場名、所在地、20文字以上の申請理由を入力してください' });
     }
@@ -642,8 +642,8 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     }
     const country = countryDisplayNames.of(countryCode);
     return transact(env, (state) => {
-      const race = state.races[raceId];
-      if (!race || !canManageRace(user, race)) return reply(403, { error: '申請に紐づける担当大会を選択してください' });
+      const race = raceId ? state.races[raceId] : null;
+      if (raceId && (!race || !canManageRace(user, race))) return reply(403, { error: '申請に紐づける担当大会を選択してください' });
       state.venues ||= [];
       state.venueRequests ||= [];
       const venueIdentity = { countryCode, name, location };
@@ -658,7 +658,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         id: crypto.randomUUID(),
         organizerId: user.id,
         raceId,
-        raceTitle: race.title,
+        raceTitle: race?.title || '大会未指定',
         countryCode,
         country,
         name,

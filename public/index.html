@@ -693,13 +693,13 @@
     function organizerIcon(name) {
       const paths = {
         announcement: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
-        hidden: '<circle cx="10" cy="7" r="4"/><path d="M3 21v-2a7 7 0 0 1 14 0v2M19 8v6m-3-3h6"/>',
+        hidden: '<path d="M5 12h14"/>',
         support: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
         venue: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
         teams: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1m2-9a3 3 0 1 0 0-6m1 9a5 5 0 0 1 3 5"/>',
         create: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8m-4-4h8"/>',
         races: '<path d="M5 21V4m0 1h13l-2 4 2 4H5"/>',
-        restore: '<circle cx="10" cy="7" r="4"/><path d="M3 21v-2a7 7 0 0 1 14 0v2m2-13v6m-3-3h6"/>',
+        restore: '<path d="M12 5v14M5 12h14"/>',
       };
       return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || ''}</svg>`;
     }
@@ -737,7 +737,7 @@
         </section>
         <section class="admin-table" id="organizer-venue-requests" data-organizer-section="organizer-venue-requests"><h2>会場の登録申請</h2><section class="group-panel">
           <form id="venue-request-form">
-            <div class="field"><label for="venue-request-race">紐づける担当大会</label><select id="venue-request-race" name="raceId" ${races.length ? 'required' : 'disabled'}>${races.length ? races.map((item) => `<option value="${item.id}">${escapeHtml(item.title)}${item.date ? ` ・ ${escapeHtml(item.date)}` : ''}</option>`).join('') : '<option value="">先に大会ページを作成してください</option>'}</select></div>
+            <div class="field"><label for="venue-request-race">紐づける担当大会（任意）</label><select id="venue-request-race" name="raceId"><option value="">大会未指定（会場の新規登録）</option>${races.map((item) => `<option value="${item.id}">${escapeHtml(item.title)}${item.date ? ` ・ ${escapeHtml(item.date)}` : ''}</option>`).join('')}</select></div>
             <div class="field-grid">
               <div class="field"><label for="venue-request-country">国（国連加盟193か国）</label><input id="venue-request-country" name="country" list="un-member-countries" required autocomplete="off" placeholder="国名を入力して候補から選択"><datalist id="un-member-countries">${countryOptionsMarkup(portal.countryCodes)}</datalist></div>
               <div class="field"><label for="venue-request-location">所在地（都道府県・州・市区町村）</label><input id="venue-request-location" name="location" required maxlength="150" placeholder="例：東京都新宿区"></div>
@@ -745,9 +745,9 @@
             <div class="field"><label for="venue-request-name">会場の正式名称</label><input id="venue-request-name" name="name" required maxlength="100"></div>
             <div class="field"><label for="venue-request-website">公式情報のURL（HTTPS）</label><input id="venue-request-website" name="website" type="url" required maxlength="500" placeholder="https://..."></div>
             <div class="field"><label for="venue-request-reason">申請理由・大会での利用内容（20文字以上）</label><textarea id="venue-request-reason" name="reason" required minlength="20" maxlength="2000" placeholder="大会名、開催予定日、会場を追加する必要性などを記入してください。"></textarea></div>
-            <p class="hint">申請は運営者アカウントと担当大会に紐づきます。管理者が内容と公式情報を確認し、承認すると会場候補に登録されます。審査結果と管理者からの連絡はこのページで確認できます。</p>
+            <p class="hint">担当大会を指定するか、大会未指定の新規登録として申請できます。管理者が内容と公式情報を確認し、承認すると会場候補に登録されます。審査結果と管理者からの連絡はこのページで確認できます。</p>
             <p class="error" id="venue-request-error" role="alert"></p>
-            <button class="primary" type="submit" ${races.length ? '' : 'disabled'}>会場を申請する</button>
+            <button class="primary" type="submit">会場を申請する</button>
           </form>
         </section>
         ${portal.venueRequests.length ? `<div class="portal-list">${portal.venueRequests.map((item) => `<article class="portal-item"><h3>${escapeHtml(item.country)} ・ ${escapeHtml(item.name)} <span class="status-label">${venueRequestStatusLabel(item.status)}</span></h3><div class="portal-meta">${escapeHtml(item.raceTitle)} ・ 申請 ${new Date(item.createdAt).toLocaleString('ja-JP')}</div><p>所在地: ${escapeHtml(item.location)}</p><p>申請理由: ${escapeHtml(item.reason)}</p><p><a href="${escapeHtml(item.website)}" target="_blank" rel="noopener noreferrer">提出した公式情報を確認</a></p>${item.adminNote ? `<div class="portal-message admin-message">管理者からの回答: ${escapeHtml(item.adminNote)}</div>` : ''}</article>`).join('')}</div>` : '<div class="empty">会場申請はまだありません。</div>'}
