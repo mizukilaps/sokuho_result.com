@@ -2,6 +2,8 @@ import UN_MEMBER_COUNTRY_CODES from './un-member-country-codes.json' with { type
 
 const SESSION_LIFETIME = 30 * 24 * 60 * 60 * 1000;
 const PASSWORD_ITERATIONS = 120000;
+const EVENT_DISCIPLINES = new Set(['track', 'relay', 'ekiden', 'jump', 'throw', 'road', 'practice']);
+const FIELD_EVENT_KINDS = new Set(['long_jump', 'triple_jump', 'high_jump', 'pole_vault', 'shot_put', 'discus', 'hammer', 'javelin']);
 const SUBADMIN_PERMISSIONS = ['support', 'announcements', 'venues', 'organizers', 'races', 'audit', 'teams'];
 const DEFAULT_MAINTENANCE_MESSAGE = 'メンテナンス中です。復旧までしばらくお待ちください。';
 const encoder = new TextEncoder();
@@ -160,12 +162,20 @@ function ownsRace(user, race) {
   return user?.role === 'organizer' && race.ownerId === user.id;
 }
 
+function isFullAdmin(user) {
+  return user?.role === 'admin' && !user.isSubadmin;
+}
+
 function collaboratesOnRace(user, race) {
   return user?.role === 'organizer' && (race.collaborationGroup?.memberIds || []).includes(user.id);
 }
 
 function canManageRace(user, race) {
-  return ownsRace(user, race) || collaboratesOnRace(user, race);
+  return isFullAdmin(user) || ownsRace(user, race) || collaboratesOnRace(user, race);
+}
+
+function canManageGroup(user, race) {
+  return isFullAdmin(user) || ownsRace(user, race);
 }
 
 function accountLabel(accounts, userId) {
@@ -184,14 +194,14 @@ function groupDetails(race, accounts) {
 
 function publicRace(race) {
   const { ownerId, collaborationGroup, ...publicData } = race;
-  return publicData;
+  return { ...publicData, type: race.type || 'local' };
 }
 
 function organizerRaceDetails(race, user, accounts) {
   return {
     ...publicRace(race),
     owner: accountLabel(accounts, race.ownerId),
-    relation: ownsRace(user, race) ? 'owner' : 'collaborator',
+    relation: isFullAdmin(user) ? 'admin' : ownsRace(user, race) ? 'owner' : 'collaborator',
     groupMemberCount: race.collaborationGroup?.memberIds.length || 0,
   };
 }
@@ -323,17 +333,20 @@ function subadminAccessDenied(user, pathname, method) {
 }
 
 function publicTeamDetails(team) {
-  const { region, affiliation } = teamProfileFields(team);
+  const { region, affiliation, affiliationCode, affiliationCodeId } = teamProfileFields(team);
   return {
     id: team.id,
     name: team.name,
     shortName: team.shortName || '',
     region,
     affiliation,
+    affiliationCode,
+    affiliationCodeId,
     description: team.description,
     members: (team.members || []).filter((member) => member.consentConfirmed).map((member) => ({
       id: member.id,
       name: member.name,
+      nameKana: member.nameKana || '',
       memberType: member.memberType,
       gradeCategory: member.gradeCategory,
       events: member.events,
@@ -352,7 +365,12 @@ function teamProfileFields(team) {
     const legacyCombined = region.match(/^(.+?(?:都|道|府|県))\s*[・/／]\s*(.+)$/);
     if (legacyCombined) [, region, affiliation] = legacyCombined;
   }
-  return { region, affiliation };
+  return {
+    region,
+    affiliation,
+    affiliationCode: team.affiliationCode || '',
+    affiliationCodeId: team.affiliationCodeId || '',
+  };
 }
 
 function recordTeamAudit(state, entry, user) {
@@ -376,15 +394,19 @@ function parseTeamList(value, limit, maxLength) {
 
 function teamMemberFields(body) {
   const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
+  const nameKana = typeof body?.nameKana === 'string' ? body.nameKana.trim().slice(0, 100) : '';
   const memberType = body?.memberType;
   const gradeCategory = typeof body?.gradeCategory === 'string' ? body.gradeCategory.trim().slice(0, 40) : '';
   const events = parseTeamList(body?.events, 20, 60);
   const personalBests = typeof body?.personalBests === 'string' ? body.personalBests.trim().slice(0, 2000) : '';
   const competitionHistory = typeof body?.competitionHistory === 'string' ? body.competitionHistory.trim().slice(0, 3000) : '';
   const bio = typeof body?.bio === 'string' ? body.bio.trim().slice(0, 800) : '';
-  if (!name || !['athlete', 'manager'].includes(memberType) || body?.consentConfirmed !== true) return null;
+  if (!name || !['athlete', 'manager'].includes(memberType)
+    || (memberType === 'athlete' && (!nameKana || !gradeCategory))
+    || body?.consentConfirmed !== true) return null;
   return {
     name,
+    nameKana,
     memberType,
     gradeCategory,
     events,
@@ -395,6 +417,33 @@ function teamMemberFields(body) {
     consentedAt: Date.now(),
     photoConsent: body?.photoConsent === true,
   };
+}
+
+function normalizedStages(value) {
+  return Array.isArray(value)
+    ? value.map((stage) => String(stage || '').trim().slice(0, 80)).filter(Boolean).slice(0, 20)
+    : [];
+}
+
+function validFieldAttempts(attempts, fieldKind) {
+  const vertical = ['high_jump', 'pole_vault'].includes(fieldKind);
+  const maximum = vertical ? 40 : 6;
+  return Array.isArray(attempts) && attempts.length <= maximum && attempts.every((attempt) => {
+    if (!attempt || !['valid', 'foul', 'pass'].includes(attempt.status)) return false;
+    if (vertical && (!Number.isFinite(attempt.height) || attempt.height <= 0)) return false;
+    if (vertical && attempt.status === 'valid' && attempt.value !== attempt.height) return false;
+    return attempt.status !== 'valid' || (typeof attempt.value === 'number' && Number.isFinite(attempt.value) && attempt.value >= 0);
+  });
+}
+
+function validSplits(splits, stageCount) {
+  if (!Array.isArray(splits) || splits.length > stageCount) return false;
+  let previous = 0;
+  for (const split of splits) {
+    if (!Number.isFinite(split) || split <= previous) return false;
+    previous = split;
+  }
+  return true;
 }
 
 function decodeTeamPhoto(data) {
@@ -593,10 +642,90 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
 
   if (pathname === '/api/time' && request.method === 'GET') return reply(200, { serverTime: Date.now() });
 
+  if (pathname === '/api/calendar' && request.method === 'GET') {
+    if (!['organizer', 'admin'].includes(user?.role)) return reply(statusForUser(user), { error: 'ログインしてください' });
+    const { state } = await loadState(env);
+    return reply(200, (state.calendarItems || [])
+      .filter((item) => isFullAdmin(user) || item.ownerId === user.id)
+      .map((item) => ({ ...item, owner: accountLabel(state.accounts, item.ownerId) }))
+      .sort((left, right) => left.startsAt - right.startsAt));
+  }
+
+  if (pathname === '/api/calendar' && request.method === 'POST') {
+    if (!['organizer', 'admin'].includes(user?.role)) return reply(statusForUser(user), { error: 'ログインしてください' });
+    const body = await requestBody(request);
+    const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 100) : '';
+    const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 40) : '';
+    const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 500) : '';
+    const startsAt = Number(body?.startsAt);
+    const endsAt = Number(body?.endsAt);
+    const color = typeof body?.color === 'string' && /^#[0-9a-f]{6}$/i.test(body.color) ? body.color : '';
+    if (!title || !Number.isFinite(startsAt) || !Number.isFinite(endsAt) || startsAt < 0 || endsAt <= startsAt || !color) {
+      return reply(400, { error: '予定名、正しい開始・終了日時、色を入力してください' });
+    }
+    return transact(env, (state) => {
+      state.calendarItems ||= [];
+      const item = {
+        id: crypto.randomUUID(),
+        ownerId: user.id,
+        title,
+        label,
+        description,
+        startsAt,
+        endsAt,
+        color,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      state.calendarItems.push(item);
+      const created = reply(201, { item });
+      created.changed = true;
+      return created;
+    });
+  }
+
+  const calendarItemMatch = pathname.match(/^\/api\/calendar\/([0-9a-f-]{36})$/i);
+  if (calendarItemMatch && ['PATCH', 'DELETE'].includes(request.method)) {
+    if (!['organizer', 'admin'].includes(user?.role)) return reply(statusForUser(user), { error: 'ログインしてください' });
+    if (request.method === 'DELETE') {
+      return transact(env, (state) => {
+        const item = (state.calendarItems || []).find((entry) => entry.id === calendarItemMatch[1]);
+        if (!item) return reply(404, { error: '予定が見つかりません' });
+        if (user.role !== 'admin' && item.ownerId !== user.id) return reply(403, { error: 'この予定を削除する権限がありません' });
+        state.calendarItems = state.calendarItems.filter((entry) => entry.id !== item.id);
+        const deleted = reply(200, { ok: true });
+        deleted.changed = true;
+        return deleted;
+      });
+    }
+    const body = await requestBody(request);
+    const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 100) : '';
+    const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 40) : '';
+    const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 500) : '';
+    const startsAt = Number(body?.startsAt);
+    const endsAt = Number(body?.endsAt);
+    const color = typeof body?.color === 'string' && /^#[0-9a-f]{6}$/i.test(body.color) ? body.color : '';
+    if (!title || !Number.isFinite(startsAt) || !Number.isFinite(endsAt) || startsAt < 0 || endsAt <= startsAt || !color) {
+      return reply(400, { error: '予定名、正しい開始・終了日時、色を入力してください' });
+    }
+    return transact(env, (state) => {
+      const item = (state.calendarItems || []).find((entry) => entry.id === calendarItemMatch[1]);
+      if (!item) return reply(404, { error: '予定が見つかりません' });
+      if (user.role !== 'admin' && item.ownerId !== user.id) return reply(403, { error: 'この予定を編集する権限がありません' });
+      Object.assign(item, { title, label, description, startsAt, endsAt, color, updatedAt: Date.now() });
+      const updated = reply(200, { item });
+      updated.changed = true;
+      return updated;
+    });
+  }
+
   if (pathname === '/api/organizer/portal' && request.method === 'GET') {
     if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
     const { state } = await loadState(env);
     return reply(200, {
+      calendarItems: (state.calendarItems || [])
+        .filter((item) => item.ownerId === user.id)
+        .sort((left, right) => left.startsAt - right.startsAt),
       supportTickets: (state.supportTickets || [])
         .filter((ticket) => ticket.organizerId === user.id)
         .sort((left, right) => right.updatedAt - left.updatedAt),
@@ -616,6 +745,50 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       venueRequests: (state.venueRequests || [])
         .filter((item) => item.organizerId === user.id)
         .sort((left, right) => right.updatedAt - left.updatedAt),
+      affiliationCodes: (state.affiliationCodes || []).map(({ id, code, name }) => ({ id, code, name })),
+      officialMeetPolicy: String(state.officialMeetPolicy || ''),
+      raceApplications: (state.raceApplications || [])
+        .filter((item) => item.organizerId === user.id)
+        .sort((left, right) => right.createdAt - left.createdAt),
+    });
+  }
+
+  if (pathname === '/api/organizer/race-applications' && request.method === 'POST') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    const body = await requestBody(request);
+    const title = String(body?.title || '').trim().slice(0, 80);
+    const date = String(body?.date || '').trim().slice(0, 10);
+    const venue = String(body?.venue || '').trim().slice(0, 80);
+    const reason = String(body?.reason || '').trim().slice(0, 2000);
+    if (!title || (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) || reason.length < 20) {
+      return reply(400, { error: '大会名と20文字以上の申請理由を入力してください' });
+    }
+    if (body?.acceptedCriteria !== true) return reply(400, { error: '公式大会の基準を確認して同意してください' });
+    return transact(env, (state) => {
+      const criteria = String(state.officialMeetPolicy || '').trim();
+      if (!criteria) return reply(409, { error: '管理者が公式大会の申請基準を設定するまで申請できません' });
+      state.raceApplications ||= [];
+      if (state.raceApplications.some((item) => item.organizerId === user.id && item.status === 'pending'
+        && item.title === title && item.date === date)) {
+        return reply(409, { error: '同じ大会の申請がすでに審査中です' });
+      }
+      const application = {
+        id: crypto.randomUUID(),
+        organizerId: user.id,
+        title,
+        date,
+        venue,
+        reason,
+        criteriaAtSubmission: criteria,
+        status: 'pending',
+        adminNote: '',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      state.raceApplications.push(application);
+      const created = reply(201, { application });
+      created.changed = true;
+      return created;
     });
   }
 
@@ -771,24 +944,27 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
   }
 
   if (pathname === '/api/organizer/teams' && request.method === 'GET') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const { state } = await loadState(env);
     return reply(200, (state.teams || [])
-      .filter((team) => team.ownerId === user.id)
+      .filter((team) => isFullAdmin(user) || team.ownerId === user.id)
       .map((team) => ({ ...team, ...teamProfileFields(team), shortName: team.shortName || '', memberCount: (team.members || []).length })));
   }
 
   if (pathname === '/api/organizer/teams' && request.method === 'POST') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const body = await requestBody(request);
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
     const shortName = typeof body?.shortName === 'string' ? body.shortName.trim().slice(0, 40) : '';
     const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
     const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 100) : '';
+    const affiliationCodeId = typeof body?.affiliationCodeId === 'string' ? body.affiliationCodeId.trim() : '';
     const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
     if (!name) return reply(400, { error: 'チーム名を入力してください' });
     const profileFields = teamProfileFields({ region, affiliation });
     return transact(env, (state) => {
+      const affiliationCode = (state.affiliationCodes || []).find((item) => item.id === affiliationCodeId);
+      if (affiliationCodeId && !affiliationCode) return reply(400, { error: '所属コードを選び直してください' });
       state.teams ||= [];
       const team = {
         id: crypto.randomUUID(),
@@ -796,6 +972,9 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         name,
         shortName,
         ...profileFields,
+        affiliation: affiliationCode?.name || profileFields.affiliation,
+        affiliationCodeId: affiliationCode?.id || '',
+        affiliationCode: affiliationCode?.code || '',
         description,
         members: [],
         createdAt: Date.now(),
@@ -810,22 +989,27 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
 
   const organizerTeamMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})$/i);
   if (organizerTeamMatch && request.method === 'PATCH') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const body = await requestBody(request);
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 100) : '';
     const shortName = typeof body?.shortName === 'string' ? body.shortName.trim().slice(0, 40) : '';
     const region = typeof body?.region === 'string' ? body.region.trim().slice(0, 100) : '';
     const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 100) : '';
+    const affiliationCodeId = typeof body?.affiliationCodeId === 'string' ? body.affiliationCodeId.trim() : '';
     const description = typeof body?.description === 'string' ? body.description.trim().slice(0, 1000) : '';
     if (!name) return reply(400, { error: 'チーム名を入力してください' });
     return transact(env, (state) => {
       const team = (state.teams || []).find((item) => item.id === organizerTeamMatch[1]);
       if (!team) return reply(404, { error: 'チームが見つかりません' });
-      if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+      if (!isFullAdmin(user) && team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+      const affiliationCode = (state.affiliationCodes || []).find((item) => item.id === affiliationCodeId);
+      if (affiliationCodeId && !affiliationCode) return reply(400, { error: '所属コードを選び直してください' });
       team.name = name;
       team.shortName = shortName;
       team.region = region;
-      team.affiliation = affiliation;
+      team.affiliation = affiliationCode?.name || affiliation;
+      team.affiliationCodeId = affiliationCode?.id || '';
+      team.affiliationCode = affiliationCode?.code || '';
       team.description = description;
       team.updatedAt = Date.now();
       const updated = reply(200, { team: { ...team, memberCount: (team.members || []).length } });
@@ -836,7 +1020,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
 
   const organizerTeamMembersMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})\/members$/i);
   if (organizerTeamMembersMatch && request.method === 'POST') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const body = await requestBody(request);
     const fields = teamMemberFields(body);
     if (!fields) return reply(400, { error: '氏名・登録区分と本人または保護者の掲載同意を確認してください' });
@@ -844,13 +1028,13 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const { state: initial } = await loadState(env);
     const initialTeam = (initial.teams || []).find((item) => item.id === organizerTeamMembersMatch[1]);
     if (!initialTeam) return reply(404, { error: 'チームが見つかりません' });
-    if (initialTeam.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+    if (!isFullAdmin(user) && initialTeam.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
     const photo = body.photoData ? await uploadTeamPhoto(env, body.photoData) : null;
     try {
       const created = await transact(env, (state) => {
         const team = (state.teams || []).find((item) => item.id === organizerTeamMembersMatch[1]);
         if (!team) return reply(404, { error: 'チームが見つかりません' });
-        if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+        if (!isFullAdmin(user) && team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
         team.members ||= [];
         const member = {
           id: crypto.randomUUID(),
@@ -878,7 +1062,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
 
   const organizerTeamMemberMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})$/i);
   if (organizerTeamMemberMatch && request.method === 'PATCH') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const body = await requestBody(request);
     const fields = teamMemberFields(body);
     if (!fields) return reply(400, { error: '氏名・登録区分と本人または保護者の掲載同意を確認してください' });
@@ -887,7 +1071,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const initialTeam = (initial.teams || []).find((item) => item.id === organizerTeamMemberMatch[1]);
     const initialMember = initialTeam?.members?.find((item) => item.id === organizerTeamMemberMatch[2]);
     if (!initialTeam || !initialMember) return reply(404, { error: '所属メンバーが見つかりません' });
-    if (initialTeam.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+    if (!isFullAdmin(user) && initialTeam.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
     const photo = body.photoData ? await uploadTeamPhoto(env, body.photoData) : null;
     const removePhoto = body.removePhoto === true || !fields.photoConsent;
     try {
@@ -895,7 +1079,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         const team = (state.teams || []).find((item) => item.id === organizerTeamMemberMatch[1]);
         const member = team?.members?.find((item) => item.id === organizerTeamMemberMatch[2]);
         if (!team || !member) return reply(404, { error: '所属メンバーが見つかりません' });
-        if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+        if (!isFullAdmin(user) && team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
         const previousPhotoKey = member.photoKey;
         Object.assign(member, fields, { updatedAt: Date.now() });
         if (photo) {
@@ -924,12 +1108,12 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
   }
 
   if (organizerTeamMemberMatch && request.method === 'DELETE') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const deleted = await transact(env, (state) => {
       const team = (state.teams || []).find((item) => item.id === organizerTeamMemberMatch[1]);
       const member = team?.members?.find((item) => item.id === organizerTeamMemberMatch[2]);
       if (!team || !member) return reply(404, { error: '所属メンバーが見つかりません' });
-      if (team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
+      if (!isFullAdmin(user) && team.ownerId !== user.id) return reply(403, { error: 'このチームを編集する権限がありません' });
       team.members = team.members.filter((item) => item.id !== member.id);
       team.updatedAt = Date.now();
       const response = reply(200, { ok: true });
@@ -943,12 +1127,12 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
 
   const organizerTeamDeleteMatch = pathname.match(/^\/api\/organizer\/teams\/([0-9a-f-]{36})$/i);
   if (organizerTeamDeleteMatch && request.method === 'DELETE') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (user?.role !== 'organizer' && !isFullAdmin(user)) return reply(statusForUser(user), { error: '運営者または管理者としてログインしてください' });
     const deleted = await transact(env, (state) => {
       const index = (state.teams || []).findIndex((item) => item.id === organizerTeamDeleteMatch[1]);
       if (index < 0) return reply(404, { error: 'チームが見つかりません' });
       const team = state.teams[index];
-      if (team.ownerId !== user.id) return reply(403, { error: 'このチームを削除する権限がありません' });
+      if (!isFullAdmin(user) && team.ownerId !== user.id) return reply(403, { error: 'このチームを削除する権限がありません' });
       state.teams.splice(index, 1);
       const response = reply(200, { ok: true });
       response.changed = true;
@@ -983,17 +1167,21 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         members: (team.members || []).map((member) => ({
           id: member.id,
           name: member.name,
+          nameKana: member.nameKana || '',
           memberType: member.memberType,
           gradeCategory: member.gradeCategory,
           events: member.events,
           personalBests: member.personalBests,
           competitionHistory: member.competitionHistory,
           bio: member.bio,
+          consentConfirmed: Boolean(member.consentConfirmed),
+          photoConsent: Boolean(member.photoConsent),
           photoUrl: member.photoConsent ? member.photoUrl : '',
         })),
         createdAt: team.createdAt,
         updatedAt: team.updatedAt,
       })) : [],
+      affiliationCodes: canAccess('teams') ? (state.affiliationCodes || []).map(({ id, code, name, createdAt }) => ({ id, code, name, createdAt })) : [],
       admins: isSubadmin ? [] : admins.map(({ id, name, email, affiliation, isSubadmin: subadmin, createdAt }) => ({
         id,
         name,
@@ -1005,16 +1193,29 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       })),
       organizerCount: canAccess('organizers') ? organizers.length : 0,
       raceCount: canAccess('races') ? races.length : 0,
-      organizers: canAccess('organizers') ? organizers.map(({ id, name, email, createdAt }) => ({
+      officialMeetPolicy: isSubadmin ? '' : String(state.officialMeetPolicy || ''),
+      calendarItems: (state.calendarItems || [])
+        .filter((item) => !isSubadmin || item.ownerId === user.id)
+        .map((item) => ({ ...item, owner: accountLabel(state.accounts, item.ownerId) }))
+        .sort((left, right) => left.startsAt - right.startsAt),
+      raceApplications: isSubadmin ? [] : (state.raceApplications || [])
+        .map((item) => ({
+          ...item,
+          organizer: accountLabel(state.accounts, item.organizerId),
+        }))
+        .sort((left, right) => right.createdAt - left.createdAt),
+      organizers: canAccess('organizers') ? organizers.map(({ id, name, email, affiliation, createdAt }) => ({
         id,
         name,
         email,
+        affiliation: affiliation || '',
         createdAt,
         ownedRaceCount: races.filter((race) => race.ownerId === id).length,
         collaborationCount: races.filter((race) => (race.collaborationGroup?.memberIds || []).includes(id)).length,
       })) : [],
       races: canAccess('races') ? races.map((race) => ({
         id: race.id,
+        type: race.type || 'local',
         publicPath: `/r/${race.id}`,
         title: race.title,
         owner: accountLabel(state.accounts, race.ownerId),
@@ -1219,6 +1420,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     if (user?.role !== 'admin') return reply(statusForUser(user), { error: '管理者専用です' });
     const body = await requestBody(request);
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 60) : '';
+    const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 120) : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (!name || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return reply(400, { error: '運営者名と正しいメールアドレスを入力してください' });
@@ -1233,6 +1435,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       const organizer = {
         id: crypto.randomUUID(),
         name,
+        affiliation,
         email,
         role: 'organizer',
         salt,
@@ -1243,7 +1446,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       };
       state.accounts.users.push(organizer);
       const created = reply(201, {
-        organizer: { id: organizer.id, name, email, createdAt: organizer.createdAt },
+        organizer: { id: organizer.id, name, affiliation, email, createdAt: organizer.createdAt },
         temporaryPassword,
       });
       created.changed = true;
@@ -1256,6 +1459,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     if (user?.role !== 'admin') return reply(statusForUser(user), { error: '管理者専用です' });
     const body = await requestBody(request);
     const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 60) : '';
+    const affiliation = typeof body?.affiliation === 'string' ? body.affiliation.trim().slice(0, 120) : '';
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     if (!name || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return reply(400, { error: '運営者名と正しいメールアドレスを入力してください' });
@@ -1268,6 +1472,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       }
       const emailChanged = email !== organizer.email;
       organizer.name = name;
+      organizer.affiliation = affiliation;
       organizer.email = email;
       if (emailChanged) {
         for (const [sessionId, session] of Object.entries(state.accounts.sessions)) {
@@ -1275,7 +1480,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         }
       }
       const updated = reply(200, {
-        organizer: { id: organizer.id, name: organizer.name, email: organizer.email, createdAt: organizer.createdAt },
+        organizer: { id: organizer.id, name: organizer.name, affiliation: organizer.affiliation, email: organizer.email, createdAt: organizer.createdAt },
       });
       updated.changed = true;
       return updated;
@@ -1381,6 +1586,119 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       venueRequest.venueId = venue?.id || null;
       venueRequest.updatedAt = Date.now();
       const reviewed = reply(200, { venueRequest, venue: venue || null });
+      reviewed.changed = true;
+      return reviewed;
+    });
+  }
+
+  if (pathname === '/api/admin/affiliation-codes' && request.method === 'POST') {
+    if (user?.role !== 'admin' || user.isSubadmin) return reply(statusForUser(user), { error: '管理者専用です' });
+    const body = await requestBody(request);
+    const code = String(body?.code || '').trim().normalize('NFKC').toUpperCase().slice(0, 20);
+    const name = String(body?.name || '').trim().slice(0, 100);
+    if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code) || !name) {
+      return reply(400, { error: '英数字とハイフンの所属コード、所属名を入力してください' });
+    }
+    return transact(env, (state) => {
+      state.affiliationCodes ||= [];
+      if (state.affiliationCodes.some((item) => item.code === code)) return reply(409, { error: 'この所属コードは登録済みです' });
+      const affiliationCode = { id: crypto.randomUUID(), code, name, createdAt: Date.now() };
+      state.affiliationCodes.push(affiliationCode);
+      const created = reply(201, { affiliationCode });
+      created.changed = true;
+      return created;
+    });
+  }
+
+  const affiliationCodeMatch = pathname.match(/^\/api\/admin\/affiliation-codes\/([0-9a-f-]{36})$/i);
+  if (affiliationCodeMatch && ['PATCH', 'DELETE'].includes(request.method)) {
+    if (user?.role !== 'admin' || user.isSubadmin) return reply(statusForUser(user), { error: '管理者専用です' });
+    if (request.method === 'DELETE') {
+      return transact(env, (state) => {
+        const code = (state.affiliationCodes || []).find((item) => item.id === affiliationCodeMatch[1]);
+        if (!code) return reply(404, { error: '所属コードが見つかりません' });
+        if ((state.teams || []).some((team) => team.affiliationCodeId === code.id)) {
+          return reply(409, { error: 'チームで使用中の所属コードは削除できません' });
+        }
+        state.affiliationCodes = state.affiliationCodes.filter((item) => item.id !== code.id);
+        const deleted = reply(200, { ok: true });
+        deleted.changed = true;
+        return deleted;
+      });
+    }
+    const body = await requestBody(request);
+    const code = String(body?.code || '').trim().normalize('NFKC').toUpperCase().slice(0, 20);
+    const name = String(body?.name || '').trim().slice(0, 100);
+    if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code) || !name) {
+      return reply(400, { error: '英数字とハイフンの所属コード、所属名を入力してください' });
+    }
+    return transact(env, (state) => {
+      const affiliationCode = (state.affiliationCodes || []).find((item) => item.id === affiliationCodeMatch[1]);
+      if (!affiliationCode) return reply(404, { error: '所属コードが見つかりません' });
+      if (state.affiliationCodes.some((item) => item.id !== affiliationCode.id && item.code === code)) {
+        return reply(409, { error: 'この所属コードは登録済みです' });
+      }
+      affiliationCode.code = code;
+      affiliationCode.name = name;
+      (state.teams || []).filter((team) => team.affiliationCodeId === affiliationCode.id).forEach((team) => {
+        team.affiliationCode = code;
+        team.affiliation = name;
+      });
+      const updated = reply(200, { affiliationCode });
+      updated.changed = true;
+      return updated;
+    });
+  }
+
+  if (pathname === '/api/admin/official-meet-policy' && request.method === 'PATCH') {
+    if (user?.role !== 'admin' || user.isSubadmin) return reply(statusForUser(user), { error: '管理者専用です' });
+    const body = await requestBody(request);
+    const criteria = typeof body?.criteria === 'string' ? body.criteria.trim().slice(0, 5000) : '';
+    if (criteria.length < 20) return reply(400, { error: '公式大会の基準を20文字以上入力してください' });
+    return transact(env, (state) => {
+      state.officialMeetPolicy = criteria;
+      const updated = reply(200, { criteria });
+      updated.changed = true;
+      return updated;
+    });
+  }
+
+  const raceApplicationMatch = pathname.match(/^\/api\/admin\/race-applications\/([0-9a-f-]{36})$/i);
+  if (raceApplicationMatch && request.method === 'PATCH') {
+    if (user?.role !== 'admin' || user.isSubadmin) return reply(statusForUser(user), { error: '管理者専用です' });
+    const body = await requestBody(request);
+    const status = body?.status;
+    const adminNote = typeof body?.adminNote === 'string' ? body.adminNote.trim().slice(0, 1000) : '';
+    if (!['approved', 'rejected'].includes(status)) return reply(400, { error: '審査結果を選択してください' });
+    if (status === 'rejected' && !adminNote) return reply(400, { error: '却下理由を入力してください' });
+    return transact(env, (state) => {
+      state.raceApplications ||= [];
+      const application = state.raceApplications.find((item) => item.id === raceApplicationMatch[1]);
+      if (!application) return reply(404, { error: '大会申請が見つかりません' });
+      if (application.status !== 'pending') return reply(409, { error: 'この申請は審査済みです' });
+      const organizer = state.accounts.users.find((item) => item.id === application.organizerId && item.role === 'organizer');
+      if (!organizer) return reply(409, { error: '申請した運営者アカウントが見つかりません' });
+      let race = null;
+      if (status === 'approved') {
+        race = {
+          id: randomRaceId(),
+          type: 'official',
+          ownerId: application.organizerId,
+          collaborationGroup: null,
+          title: application.title,
+          date: application.date,
+          venue: application.venue,
+          createdAt: Date.now(),
+          events: [],
+        };
+        state.races[race.id] = race;
+        application.raceId = race.id;
+      }
+      application.status = status;
+      application.adminNote = adminNote;
+      application.reviewerId = user.id;
+      application.updatedAt = Date.now();
+      const reviewed = reply(200, { application, race });
       reviewed.changed = true;
       return reviewed;
     });
@@ -1568,9 +1886,9 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
   }
 
   if (pathname === '/api/races' && request.method === 'GET') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (!['organizer', 'admin'].includes(user?.role)) return reply(statusForUser(user), { error: 'ログインしてください' });
     const { state } = await loadState(env);
-    const races = Object.values(state.races).filter((race) => canManageRace(user, race));
+    const races = Object.values(state.races).filter((race) => isFullAdmin(user) || canManageRace(user, race));
     return reply(200, races.map((race) => organizerRaceDetails(race, user, state.accounts)));
   }
 
@@ -1578,10 +1896,12 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const body = await requestBody(request);
     if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '大会作成には運営者ログインが必要です' });
     const title = String(body.title || '').trim().slice(0, 80);
+    const type = body.type === 'practice' ? 'practice' : 'local';
     if (!title) return reply(400, { error: '大会名を入力してください' });
     return transact(env, (state) => {
       const race = {
         id: randomRaceId(),
+        type,
         ownerId: user.id,
         collaborationGroup: null,
         title,
@@ -1609,24 +1929,28 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
   if (!race) return reply(404, { error: '大会が見つかりません' });
 
   if (action === 'snapshot' && request.method === 'GET') {
-    const canManage = !maintenanceStatus(state).enabled && canManageRace(user, race);
+    const canManage = (!maintenanceStatus(state).enabled || isFullAdmin(user)) && canManageRace(user, race);
     return reply(200, {
       race: publicRace(race),
       access: {
         canManage,
         isOwner: ownsRace(user, race),
         isCollaborator: collaboratesOnRace(user, race),
+        isAdmin: isFullAdmin(user),
+        canManageGroup: isFullAdmin(user) || ownsRace(user, race),
       },
       group: canManage ? groupDetails(race, state.accounts) : null,
     });
   }
 
   if (action === 'access' && request.method === 'GET') {
-    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    if (!['organizer', 'admin'].includes(user?.role)) return reply(statusForUser(user), { error: 'ログインしてください' });
     return reply(200, {
       canManage: canManageRace(user, race),
       isOwner: ownsRace(user, race),
       isCollaborator: collaboratesOnRace(user, race),
+      isAdmin: isFullAdmin(user),
+      canManageGroup: isFullAdmin(user) || ownsRace(user, race),
     });
   }
 
@@ -1635,11 +1959,11 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       if (!canManageRace(user, race)) return reply(statusForUser(user), { error: 'この大会グループを表示する権限がありません' });
       return reply(200, { group: groupDetails(race, state.accounts) });
     }
-    if (!ownsRace(user, race)) return reply(statusForUser(user), { error: '共同運営グループを管理できるのは大会主催者だけです' });
+    if (!canManageGroup(user, race)) return reply(statusForUser(user), { error: '共同運営グループを管理できるのは大会主催者または管理者だけです' });
     if (request.method === 'POST' && !subaction) {
       return transact(env, (latest) => {
         const latestRace = latest.races[raceId];
-        if (!latestRace || !ownsRace(user, latestRace)) return reply(403, { error: 'この大会グループを変更する権限がありません' });
+        if (!latestRace || !canManageGroup(user, latestRace)) return reply(403, { error: 'この大会グループを変更する権限がありません' });
         if (latestRace.collaborationGroup) return reply(409, { error: '共同運営グループは作成済みです' });
         latestRace.collaborationGroup = { createdAt: Date.now(), memberIds: [] };
         const created = reply(201, { group: groupDetails(latestRace, latest.accounts) });
@@ -1652,7 +1976,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       const email = String(body.email || '').trim().toLowerCase();
       return transact(env, (latest) => {
         const latestRace = latest.races[raceId];
-        if (!latestRace || !ownsRace(user, latestRace)) return reply(403, { error: 'この大会グループを変更する権限がありません' });
+        if (!latestRace || !canManageGroup(user, latestRace)) return reply(403, { error: 'この大会グループを変更する権限がありません' });
         if (!latestRace.collaborationGroup) return reply(409, { error: '先に共同運営グループを作成してください' });
         const invited = latest.accounts.users.find((item) => item.email === email && item.role === 'organizer');
         if (!invited) return reply(404, { error: 'このメールアドレスの運営者アカウントが見つかりません' });
@@ -1668,7 +1992,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     if (subaction === 'members' && memberId && request.method === 'DELETE') {
       return transact(env, (latest) => {
         const latestRace = latest.races[raceId];
-        if (!latestRace || !ownsRace(user, latestRace)) return reply(403, { error: 'この大会グループを変更する権限がありません' });
+        if (!latestRace || !canManageGroup(user, latestRace)) return reply(403, { error: 'この大会グループを変更する権限がありません' });
         if (!latestRace.collaborationGroup?.memberIds.includes(memberId)) {
           return reply(404, { error: '共同運営者が見つかりません' });
         }
@@ -1718,9 +2042,15 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const name = String(body.name || '').trim().slice(0, 60);
     const round = String(body.round || '').trim().slice(0, 30);
     const athletes = Array.isArray(body.athletes) ? body.athletes : [];
+    const discipline = body.discipline || latestEvent.discipline || 'track';
+    const stages = body.stages === undefined ? latestEvent.stages || [] : normalizedStages(body.stages);
+    const fieldKind = String(body.fieldKind || latestEvent.fieldKind || '');
     const startedAt = body.startedAt === null || body.startedAt === '' ? null : Number(body.startedAt);
     const scheduledAt = body.scheduledAt === null || body.scheduledAt === '' ? null : Number(body.scheduledAt);
-    if (!name || !athletes.length || athletes.length > 12
+    if (!EVENT_DISCIPLINES.has(discipline)
+      || (['relay', 'ekiden', 'road'].includes(discipline) && stages.length === 0)
+      || (['jump', 'throw'].includes(discipline) && !FIELD_EVENT_KINDS.has(fieldKind))
+      || !name || !athletes.length || athletes.length > 12
       || (startedAt !== null && (!Number.isFinite(startedAt) || startedAt < 0))
       || (scheduledAt !== null && (!Number.isFinite(scheduledAt) || scheduledAt < 0))) {
       return reply(400, { error: '競技名、選手、開始予定・記録時刻を確認してください' });
@@ -1741,11 +2071,21 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         team: String(athlete.team || '').trim().slice(0, 50),
         grade: String(athlete.grade || '').trim().slice(0, 30),
         finishedAt,
+        attempts: Array.isArray(athlete.attempts) ? athlete.attempts.map((attempt) => ({
+          status: attempt?.status,
+          value: attempt?.status === 'valid' ? attempt.value : null,
+          height: Number.isFinite(attempt?.height) ? attempt.height : null,
+        })) : current?.attempts || [],
+        splits: Array.isArray(athlete.splits) ? athlete.splits.map(Number) : current?.splits || [],
+        runners: Array.isArray(athlete.runners) ? parseTeamList(athlete.runners, 20, 80) : current?.runners || [],
       };
     });
     if (updatedAthletes.some((item) => !item.name
       || (item.finishedAt !== null && (!Number.isFinite(item.finishedAt) || item.finishedAt < 0
-        || startedAt === null || item.finishedAt <= startedAt)))) {
+        || startedAt === null || item.finishedAt <= startedAt))
+      || (['jump', 'throw'].includes(discipline) && !validFieldAttempts(item.attempts, fieldKind))
+      || (['relay', 'ekiden'].includes(discipline) && item.runners.length !== stages.length)
+      || (['relay', 'ekiden', 'road'].includes(discipline) && !validSplits(item.splits, stages.length)))) {
       return reply(400, { error: '選手名と、スタート後の正しいフィニッシュ時刻を入力してください' });
     }
     return transact(env, (latest) => {
@@ -1762,6 +2102,9 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       const before = structuredClone(event);
       event.name = name;
       event.round = round;
+      event.discipline = discipline;
+      event.stages = stages;
+      event.fieldKind = fieldKind;
       event.startedAt = startedAt;
       event.scheduledAt = scheduledAt;
       event.athletes = updatedAthletes;
@@ -1779,11 +2122,17 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
     const body = await requestBody(request);
     const name = String(body.name || '').trim().slice(0, 60);
     const round = String(body.round || '').trim().slice(0, 30);
+    const discipline = body.discipline || 'track';
+    const stages = normalizedStages(body.stages);
+    const fieldKind = String(body.fieldKind || '');
     const athletes = Array.isArray(body.athletes) ? body.athletes.slice(0, 12) : [];
     const scheduledAt = body.scheduledAt === null || body.scheduledAt === '' || body.scheduledAt === undefined
       ? null
       : Number(body.scheduledAt);
-    if (!name || athletes.length === 0
+    if (!EVENT_DISCIPLINES.has(discipline)
+      || (['relay', 'ekiden', 'road'].includes(discipline) && stages.length === 0)
+      || (['jump', 'throw'].includes(discipline) && !FIELD_EVENT_KINDS.has(fieldKind))
+      || !name || athletes.length === 0
       || (scheduledAt !== null && (!Number.isFinite(scheduledAt) || scheduledAt < 0))) {
       return reply(400, { error: '競技名、選手、開始予定時刻を確認してください' });
     }
@@ -1801,9 +2150,24 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         team: String(athlete.team || '').trim().slice(0, 50),
         grade: String(athlete.grade || '').trim().slice(0, 30),
         finishedAt: null,
+        attempts: Array.isArray(athlete.attempts) ? athlete.attempts.map((attempt) => ({
+          status: attempt?.status,
+          value: attempt?.status === 'valid' ? attempt.value : null,
+          height: Number.isFinite(attempt?.height) ? attempt.height : null,
+        })) : [],
+        splits: Array.isArray(athlete.splits) ? athlete.splits.map(Number) : [],
+        runners: Array.isArray(athlete.runners) ? parseTeamList(athlete.runners, 20, 80) : [],
       })).filter((athlete) => athlete.name),
     };
+    event.discipline = discipline;
+    event.stages = stages;
+    event.fieldKind = fieldKind;
     if (event.athletes.length === 0) return reply(400, { error: '選手名を入力してください' });
+    if (event.athletes.some((athlete) => (['jump', 'throw'].includes(discipline) && !validFieldAttempts(athlete.attempts, fieldKind))
+      || (['relay', 'ekiden'].includes(discipline) && athlete.runners.length !== stages.length)
+      || (['relay', 'ekiden', 'road'].includes(discipline) && !validSplits(athlete.splits, stages.length)))) {
+      return reply(400, { error: '試技、走者、区間通過時刻の内容を確認してください' });
+    }
     return transact(env, (latest) => {
       const latestRace = latest.races[raceId];
       if (!latestRace) return reply(404, { error: '大会が見つかりません' });
@@ -1825,6 +2189,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       if (!canManageRace(user, latestRace)) return reply(403, { error: 'この大会を操作する権限がありません' });
       const event = latestRace.events.find((item) => item.id === body.eventId);
       if (!event) return reply(404, { error: '競技が見つかりません' });
+      if (['jump', 'throw'].includes(event.discipline)) return reply(400, { error: '跳躍・投擲は試技記録を編集してください' });
       if (action === 'start') {
         if (event.startedAt) return reply(409, { error: 'この組はすでにスタートしています' });
         event.startedAt = clientTime;

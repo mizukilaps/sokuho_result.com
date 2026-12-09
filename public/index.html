@@ -51,6 +51,7 @@
     .section-title { margin: 0 0 21px; font-size: 18px; }
     .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .field { display: grid; gap: 7px; margin-bottom: 17px; }
+    .field[hidden] { display: none; }
     .field label { color: #514968; font-size: 12px; font-weight: 700; }
     .field input, .field textarea, .field select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #d5cde0; border-radius: 2px; background: white; color: var(--ink); outline: none; }
     .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--forest); box-shadow: 0 0 0 2px rgba(102,81,138,.14); }
@@ -170,11 +171,30 @@
     .team-url-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px; margin: 10px 0; }
     .team-public-url { overflow-wrap: anywhere; }
     .team-member-actions { flex: 0 0 auto; align-self: flex-start; }
+    .calendar-month-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .calendar-month-title { margin: 0; font-size: 18px; }
+    .calendar-scroll { overflow-x: auto; border: 1px solid var(--line); background: white; }
+    .calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); min-width: 660px; }
+    .calendar-weekdays { background: #f2f0f5; }
+    .calendar-weekday { padding: 8px; color: var(--muted); font-size: 11px; font-weight: 800; text-align: center; }
+    .calendar-day { min-width: 0; min-height: 104px; padding: 7px; border: 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); background: white; color: var(--ink); text-align: left; vertical-align: top; }
+    .calendar-day:hover, .calendar-day:focus-visible { background: #f8f6fa; }
+    .calendar-day.is-outside { background: #faf9fb; color: #aaa5b0; }
+    .calendar-day-number { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 800; }
+    .calendar-event-chip { display: block; overflow: hidden; margin: 3px 0; padding: 3px 5px; border-left: 3px solid var(--event-color); background: #f5f3f7; color: var(--ink); font-size: 10px; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+    .calendar-form { margin-top: 16px; }
+    .calendar-event-list { margin-top: 18px; }
+    .calendar-event-row { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+    .calendar-event-row-main { min-width: 0; }
+    .calendar-event-row-title { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+    .calendar-color-dot { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; background: var(--event-color); }
     .team-member-card { display: flex; align-items: flex-start; gap: 14px; padding: 14px; border: 1px solid var(--line); background: white; }
     .team-profile-photo { width: 96px; height: 96px; flex: 0 0 96px; border-radius: 12px; object-fit: cover; }
     .team-avatar-placeholder { display: grid; width: 96px; height: 96px; flex: 0 0 96px; place-content: center; justify-items: center; gap: 5px; border: 1px solid #e4dcef; border-radius: 12px; background: linear-gradient(145deg, #f8f5fb, #eee8f5); color: #766b84; font-size: 10px; }
     .team-avatar-placeholder svg { width: 40px; height: 40px; fill: #b6a9c5; }
     .team-member-details { flex: 1; min-width: 0; }
+    .team-member-kana { margin: -4px 0 7px; color: var(--muted); font-size: 11px; }
+    [data-roster-row][hidden] { display: none; }
     .team-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
     .team-fact { padding: 4px 8px; border-radius: 999px; background: #f3eff7; color: #514968; font-size: 11px; }
     .specialty-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
@@ -204,7 +224,7 @@
     .portal-actions .field { flex: 1; margin: 0; }
     .portal-item .field textarea { min-height: 90px; }
     .status-label { display: inline-block; padding: 3px 8px; background: #eee9f5; color: var(--forest); font-size: 10px; font-weight: 800; }
-    .athlete-edit-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; padding: 10px 0; border-top: 1px solid var(--line); }
+    .athlete-edit-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: end; padding: 10px 0; border-top: 1px solid var(--line); }
     .athlete-edit-row .field { min-width: 0; margin: 0; }
     .athlete-edit-row .field label { font-size: 10px; }
     .athlete-edit-row .field input { min-width: 0; }
@@ -278,6 +298,7 @@
       .organizer-sidebar a { grid-template-columns: 18px auto; padding: 9px 11px; white-space: nowrap; }
       .announcement-heading { align-items: start; }
       .team-member-actions { gap: 4px 12px; }
+      .calendar-day { min-height: 88px; padding: 5px; }
       .group-panel { padding: 15px; }
       .group-panel-head { flex-direction: column; }
       .group-invite-form { align-items: stretch; flex-direction: column; }
@@ -378,10 +399,13 @@
     <form id="event-form">
       <div class="dialog-head"><h2>競技を追加</h2><button class="secondary" type="button" data-close>閉じる</button></div>
       <div class="dialog-body">
+        <div class="field"><label for="event-discipline">競技形式</label><select id="event-discipline" name="discipline"><option value="track">トラック</option><option value="relay">リレー</option><option value="ekiden">駅伝</option><option value="jump">跳躍</option><option value="throw">投擲</option><option value="road">ロード・マラソン</option><option value="practice">練習トライアル</option></select></div>
+        <div class="field" id="event-field-kind-wrap" hidden><label for="event-field-kind">フィールド種目</label><select id="event-field-kind" name="fieldKind"><option value="long_jump">走幅跳</option><option value="triple_jump">三段跳</option><option value="high_jump">走高跳</option><option value="pole_vault">棒高跳</option><option value="shot_put">砲丸投</option><option value="discus">円盤投</option><option value="hammer">ハンマー投</option><option value="javelin">やり投</option></select></div>
+        <div class="field" id="event-stages-wrap" hidden><label for="event-stages">区間・通過地点</label><textarea id="event-stages" name="stages" maxlength="1600" placeholder="1区 21.3km&#10;2区 23.1km"></textarea><span class="hint">リレー・駅伝・ロードで1行ずつ設定します。</span></div>
         <div class="field"><label for="event-name">競技名</label><input id="event-name" name="name" placeholder="男子 100m" required maxlength="60"></div>
         <div class="field"><label for="event-round">ラウンド・組</label><input id="event-round" name="round" placeholder="予選 1組" maxlength="30"></div>
         <div class="field"><label for="event-scheduled-at">予定開始時刻</label><input id="event-scheduled-at" name="scheduledAt" type="datetime-local" step="1"></div>
-        <div class="field"><label for="event-started-at">実際のスタート時刻（訂正用）</label><input id="event-started-at" name="startedAt" type="datetime-local" step="0.001"></div>
+        <div class="field" id="event-started-at-wrap"><label for="event-started-at">実際のスタート時刻（訂正用）</label><input id="event-started-at" name="startedAt" type="datetime-local" step="0.001"></div>
         <div class="field"><strong>選手名簿</strong><span class="hint">同じ大会に登録済みの選手名・所属・学年は候補に表示されます。新しい値も入力できます。</span></div>
         <div id="athlete-edit-list"></div>
         <button class="secondary" id="append-athlete-row" type="button">選手を追加</button>
@@ -435,6 +459,7 @@
           <div class="field"><label for="team-region">地域</label><input id="team-region" name="region" maxlength="100" placeholder="例：東京都"></div>
           <div class="field"><label for="team-affiliation">所属</label><input id="team-affiliation" name="affiliation" maxlength="100" placeholder="例：東京都高等学校体育連盟"></div>
         </div>
+        <div class="field"><label for="team-affiliation-code">所属コード（管理者登録）</label><select id="team-affiliation-code" name="affiliationCodeId"><option value="">コード未設定</option></select></div>
         <div class="field"><label for="team-description">チーム紹介</label><textarea id="team-description" name="description" maxlength="1000"></textarea></div>
         <p class="hint">正式名称、略称、地域、所属はそれぞれ別に登録できます。登録内容は公開チームページに表示されます。</p>
         <p class="error" id="team-form-error" role="alert"></p>
@@ -449,6 +474,7 @@
         <input name="teamId" type="hidden">
         <input name="memberId" type="hidden">
         <div class="field"><label for="team-member-name">氏名</label><input id="team-member-name" name="name" required maxlength="80"></div>
+        <div class="field"><label for="team-member-name-kana">フリガナ</label><input id="team-member-name-kana" name="nameKana" maxlength="100" autocomplete="off"></div>
         <div class="field-grid">
           <div class="field"><label for="team-member-type">登録区分</label><select id="team-member-type" name="memberType"><option value="athlete">選手</option><option value="manager">マネージャー</option></select></div>
           <div class="field"><label for="team-member-grade">学年・年齢区分</label><input id="team-member-grade" name="gradeCategory" maxlength="40" placeholder="例：高2・一般"></div>
@@ -480,6 +506,7 @@
     let race = null;
     let selectedEventId = null;
     let editingEventId = null;
+    let editingDiscipline = 'track';
     let clockOffset = 0;
     let racePollTimer = null;
     let manualRefreshInProgressFor = null;
@@ -488,8 +515,9 @@
     let maintenanceActive = false;
     let maintenanceMessage = '';
     let currentUser = null;
-    let raceAccess = { canManage: false, isOwner: false, isCollaborator: false };
+    let raceAccess = { canManage: false, isOwner: false, isCollaborator: false, isAdmin: false, canManageGroup: false };
     let currentGroup = null;
+    let calendarVisibleMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -507,6 +535,10 @@
 
     function countryCodeForName(name, countryCodes) {
       return countryCodes.find((code) => countryDisplayNames.of(code) === name) || '';
+    }
+
+    function affiliationCodeOptions(codes = [], selectedId = '') {
+      return `<option value="">コード未設定</option>${codes.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === selectedId ? 'selected' : ''}>${escapeHtml(item.code)} ・ ${escapeHtml(item.name)}</option>`).join('')}`;
     }
 
     function venueRequestStatusLabel(status) {
@@ -569,6 +601,66 @@
 
     function resultFor(event, athlete) {
       return athlete.finishedAt && event.startedAt ? athlete.finishedAt - event.startedAt : null;
+    }
+
+    function fieldBestMark(athlete) {
+      const marks = (athlete.attempts || [])
+        .filter((attempt) => attempt.status === 'valid' && Number.isFinite(attempt.value))
+        .map((attempt) => attempt.value);
+      return marks.length ? Math.max(...marks) : null;
+    }
+
+    function compareFieldEntries(event, left, right) {
+      const leftBest = fieldBestMark(left);
+      const rightBest = fieldBestMark(right);
+      const bestDifference = (rightBest ?? -1) - (leftBest ?? -1);
+      if (bestDifference) return bestDifference;
+      if (['high_jump', 'pole_vault'].includes(event.fieldKind)) {
+        if (leftBest === null) return 0;
+        const leftAttempts = left.attempts || [];
+        const rightAttempts = right.attempts || [];
+        const leftMissesAtBest = leftAttempts.filter((attempt) => attempt.status === 'foul' && attempt.height === leftBest).length;
+        const rightMissesAtBest = rightAttempts.filter((attempt) => attempt.status === 'foul' && attempt.height === rightBest).length;
+        if (leftMissesAtBest !== rightMissesAtBest) return leftMissesAtBest - rightMissesAtBest;
+        const leftTotalMisses = leftAttempts.filter((attempt) => attempt.status === 'foul' && attempt.height <= leftBest).length;
+        const rightTotalMisses = rightAttempts.filter((attempt) => attempt.status === 'foul' && attempt.height <= rightBest).length;
+        if (leftTotalMisses !== rightTotalMisses) return leftTotalMisses - rightTotalMisses;
+        return 0;
+      }
+      const leftMarks = (left.attempts || []).filter((attempt) => attempt.status === 'valid').map((attempt) => attempt.value).sort((a, b) => b - a);
+      const rightMarks = (right.attempts || []).filter((attempt) => attempt.status === 'valid').map((attempt) => attempt.value).sort((a, b) => b - a);
+      for (let index = 1; index < Math.max(leftMarks.length, rightMarks.length); index += 1) {
+        const leftValue = leftMarks[index] ?? -1;
+        const rightValue = rightMarks[index] ?? -1;
+        if (leftValue !== rightValue) return rightValue - leftValue;
+      }
+      return 0;
+    }
+
+    function eventPlaceMap(event, ranked) {
+      const placeById = new Map();
+      let previous = null;
+      let place = 0;
+      ranked.forEach((athlete, index) => {
+        const tied = previous && (['jump', 'throw'].includes(event.discipline)
+          ? compareFieldEntries(event, previous, athlete) === 0
+          : resultFor(event, previous) === resultFor(event, athlete));
+        if (!tied) place = index + 1;
+        placeById.set(athlete.id, place);
+        previous = athlete;
+      });
+      return placeById;
+    }
+
+    function formatFieldAttempts(event, athlete) {
+      const vertical = ['high_jump', 'pole_vault'].includes(event.fieldKind);
+      return (athlete.attempts || []).map((attempt) => vertical
+        ? `${Number(attempt.height).toFixed(2)}${attempt.status === 'foul' ? ' X' : attempt.status === 'pass' ? ' —' : ' ○'}`
+        : attempt.status === 'foul' ? 'X' : attempt.status === 'pass' ? '—' : `${Number(attempt.value).toFixed(2)}m`).join(' / ') || '—';
+    }
+
+    function eventDisciplineLabel(discipline) {
+      return ({ track: 'トラック', relay: 'リレー', ekiden: '駅伝', jump: '跳躍', throw: '投擲', road: 'ロード', practice: '練習' })[discipline] || 'トラック';
     }
 
     function renderCreate(animate = false) {
@@ -638,15 +730,231 @@
       return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || ''}</svg>`;
     }
 
-    function renderTeamCards(teams, adminView = false) {
+    function renderTeamCards(teams, adminView = false, adminCanEdit = true) {
       if (!teams.length) return '<div class="empty">チームはまだ登録されていません。</div>';
       return `<div class="portal-list">${teams.map((team) => `<article class="portal-item">
-        <div class="group-panel-head"><div><h3>${escapeHtml(team.name)}${team.shortName ? ` <span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}</h3><div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}<span class="team-fact">メンバー ${team.members.length}名</span>${adminView && team.owner ? `<span class="team-fact">登録者: ${escapeHtml(team.owner.name)}</span>` : ''}</div></div>
-        <div class="${adminView ? 'portal-actions' : 'team-actions'}">${adminView ? `<button class="danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">チーム削除</button>` : `<button class="team-action" type="button" data-edit-team="${team.id}">${teamActionIcon('edit')}<span>チーム情報を編集</span></button><button class="team-action" type="button" data-add-team-member="${team.id}">${teamActionIcon('add')}<span>メンバーを追加</span></button><button class="team-action team-action-danger" type="button" data-organizer-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">${teamActionIcon('delete')}<span>チーム削除</span></button>`}</div></div>
+        <div class="group-panel-head"><div><h3>${escapeHtml(team.name)}${team.shortName ? ` <span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}</h3><div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}${team.affiliationCode ? `<span class="team-fact">所属コード: ${escapeHtml(team.affiliationCode)}</span>` : ''}<span class="team-fact">メンバー ${team.members.length}名</span>${adminView && team.owner ? `<span class="team-fact">登録者: ${escapeHtml(team.owner.name)}</span>` : ''}</div></div>
+        <div class="team-actions">${adminView ? adminCanEdit ? `<button class="team-action" type="button" data-edit-team="${team.id}">${teamActionIcon('edit')}<span>チーム情報を編集</span></button><button class="team-action" type="button" data-add-team-member="${team.id}">${teamActionIcon('add')}<span>メンバーを追加</span></button><button class="team-action team-action-danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">${teamActionIcon('delete')}<span>チーム削除</span></button>` : `<button class="team-action team-action-danger" type="button" data-admin-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">${teamActionIcon('delete')}<span>チーム削除</span></button>` : `<button class="team-action" type="button" data-edit-team="${team.id}">${teamActionIcon('edit')}<span>チーム情報を編集</span></button><button class="team-action" type="button" data-add-team-member="${team.id}">${teamActionIcon('add')}<span>メンバーを追加</span></button><button class="team-action team-action-danger" type="button" data-organizer-delete-team="${team.id}" data-team-name="${escapeHtml(team.name)}">${teamActionIcon('delete')}<span>チーム削除</span></button>`}</div></div>
         ${team.description ? `<p>${formatTeamText(team.description)}</p>` : ''}
         <p class="portal-meta team-url-row"><span>公開ページ</span><a class="team-public-url" href="${pageUrl(team.publicPath || `/teams/${team.id}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(team.publicPath || `/teams/${team.id}`), location.origin).href)}</a>${adminView ? '' : `<button class="team-copy-action" type="button" title="URLをコピー" aria-label="${escapeHtml(team.name)}の公開URLをコピー" data-copy-team-url="${team.id}">${teamActionIcon('copy')}<span data-copy-label>URLをコピー</span></button>`}</p>
-        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4><div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div>${adminView ? `<button class="danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">削除</button>` : `<div class="team-actions team-member-actions"><button class="team-action" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">${teamActionIcon('edit')}<span>編集</span></button><button class="team-action team-action-danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">${teamActionIcon('delete')}<span>削除</span></button></div>`}</article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
+        ${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h4>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h4>${member.nameKana ? `<div class="team-member-kana">${escapeHtml(member.nameKana)}</div>` : ''}<div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div><div class="team-actions team-member-actions">${adminView ? adminCanEdit ? `<button class="team-action" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">${teamActionIcon('edit')}<span>編集</span></button><button class="team-action team-action-danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">${teamActionIcon('delete')}<span>削除</span></button>` : `<button class="team-action team-action-danger" type="button" data-admin-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">${teamActionIcon('delete')}<span>削除</span></button>` : `<button class="team-action" type="button" data-edit-team-member="${team.id}" data-member-id="${member.id}">${teamActionIcon('edit')}<span>編集</span></button><button class="team-action team-action-danger" type="button" data-organizer-delete-team-member="${team.id}" data-member-id="${member.id}" data-member-name="${escapeHtml(member.name)}">${teamActionIcon('delete')}<span>削除</span></button>`}</div></article>`).join('')}</div>` : '<div class="empty">所属メンバーはまだ登録されていません。</div>'}
       </article>`).join('')}</div>`;
+    }
+
+    function renderRosterSection(prefix, teams) {
+      const entries = teams.flatMap((team) => (team.members || [])
+        .filter((member) => member.memberType === 'athlete')
+        .map((member) => ({ team, member, event: (member.events || [])[0] || '' })))
+        .sort((left, right) => (left.team.affiliationCode || left.team.affiliation || '').localeCompare(right.team.affiliationCode || right.team.affiliation || '', 'ja')
+          || left.event.localeCompare(right.event, 'ja')
+          || (left.member.nameKana || left.member.name).localeCompare(right.member.nameKana || right.member.name, 'ja'));
+      const affiliations = [...new Map(entries.map(({ team }) => {
+        const key = team.affiliationCodeId || team.affiliation || '';
+        const label = team.affiliationCode ? `${team.affiliationCode} ・ ${team.affiliation || team.name}` : team.affiliation || '所属未設定';
+        return [key, label];
+      }))].sort((left, right) => left[1].localeCompare(right[1], 'ja'));
+      const events = [...new Set(entries.flatMap(({ member }) => member.events || []))].sort((left, right) => left.localeCompare(right, 'ja'));
+      const organizerSection = prefix === 'organizer';
+      const sectionId = `${prefix}-roster`;
+      const sectionAttribute = organizerSection ? `data-organizer-section="${sectionId}"` : `data-admin-section="${sectionId}"`;
+      return `<section class="admin-table" id="${sectionId}" ${sectionAttribute}><h2>選手名簿</h2><div class="field-grid"><div class="field"><label for="${prefix}-roster-affiliation">所属</label><select id="${prefix}-roster-affiliation"><option value="">すべて</option>${affiliations.map(([key, label]) => `<option value="${escapeHtml(key)}">${escapeHtml(label)}</option>`).join('')}</select></div><div class="field"><label for="${prefix}-roster-event">種目</label><select id="${prefix}-roster-event"><option value="">すべて</option>${events.map((event) => `<option value="${escapeHtml(event)}">${escapeHtml(event)}</option>`).join('')}</select></div></div>${entries.length ? `<div class="table-wrap"><table><thead><tr><th>所属コード</th><th>所属</th><th>チーム</th><th>選手名</th><th>フリガナ</th><th>学年</th><th>種目</th></tr></thead><tbody>${entries.map(({ team, member }) => `<tr data-roster-row data-roster-affiliation="${escapeHtml(team.affiliationCodeId || team.affiliation || '')}" data-roster-events="${escapeHtml((member.events || []).join(' / '))}"><td data-label="所属コード">${escapeHtml(team.affiliationCode || '—')}</td><td data-label="所属">${escapeHtml(team.affiliation || '所属未設定')}</td><td data-label="チーム">${escapeHtml(team.name)}</td><td data-label="選手名">${escapeHtml(member.name)}</td><td data-label="フリガナ">${escapeHtml(member.nameKana || '—')}</td><td data-label="学年">${escapeHtml(member.gradeCategory || '—')}</td><td data-label="種目">${(member.events || []).map((event) => escapeHtml(event)).join('、') || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">登録済みの選手はいません。</div>'}</section>`;
+    }
+
+    function filterRoster(prefix) {
+      const section = document.querySelector(`#${prefix}-roster`);
+      if (!section) return;
+      const affiliation = section.querySelector(`#${prefix}-roster-affiliation`).value;
+      const event = section.querySelector(`#${prefix}-roster-event`).value;
+      section.querySelectorAll('[data-roster-row]').forEach((row) => {
+        row.hidden = Boolean(affiliation && row.dataset.rosterAffiliation !== affiliation)
+          || Boolean(event && !row.dataset.rosterEvents.split(' / ').includes(event));
+      });
+    }
+
+    function localDateKey(date) {
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    }
+
+    function renderCalendarMonth(prefix, items) {
+      const year = calendarVisibleMonth.getFullYear();
+      const month = calendarVisibleMonth.getMonth();
+      const firstOffset = (new Date(year, month, 1).getDay() + 6) % 7;
+      const dayCount = new Date(year, month + 1, 0).getDate();
+      const cellCount = Math.ceil((firstOffset + dayCount) / 7) * 7;
+      const weekdays = ['月', '火', '水', '木', '金', '土', '日'];
+      const weekdayMarkup = weekdays.map((day) => `<div class="calendar-weekday">${day}</div>`).join('');
+      const cells = Array.from({ length: cellCount }, (_, index) => {
+        const date = new Date(year, month, index - firstOffset + 1);
+        const dateKey = localDateKey(date);
+        const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+        const dayEnd = dayStart + 24 * 60 * 60 * 1000;
+        const dayItems = items.filter((item) => item.startsAt < dayEnd && item.endsAt > dayStart);
+        return `<button type="button" class="calendar-day ${date.getMonth() === month ? '' : 'is-outside'}" data-calendar-date="${dateKey}" aria-label="${date.toLocaleDateString('ja-JP')}"><span class="calendar-day-number">${date.getDate()}</span>${dayItems.slice(0, 3).map((item) => `<span class="calendar-event-chip" style="--event-color:${item.color}" title="${escapeHtml(item.title)}">${escapeHtml(item.label ? `${item.label} ・ ${item.title}` : item.title)}</span>`).join('')}${dayItems.length > 3 ? `<span class="portal-meta">+${dayItems.length - 3}件</span>` : ''}</button>`;
+      }).join('');
+      return `<div class="calendar-weekdays">${weekdayMarkup}</div><div class="calendar-grid">${cells}</div>`;
+    }
+
+    function renderCalendarSection(prefix, items) {
+      const organizerSection = prefix === 'organizer';
+      const sectionId = `${prefix}-calendar`;
+      const sectionAttribute = organizerSection ? `data-organizer-section="${sectionId}"` : `data-admin-section="${sectionId}"`;
+      const title = `${calendarVisibleMonth.getFullYear()}年${calendarVisibleMonth.getMonth() + 1}月`;
+      return `<section class="admin-table" id="${sectionId}" ${sectionAttribute}><div class="calendar-month-toolbar"><div><div class="eyebrow">予定管理</div><h2 class="calendar-month-title" data-calendar-month-title="${prefix}">${title}</h2></div><div class="portal-actions"><button class="secondary" type="button" data-calendar-month-shift="-1" data-calendar-prefix="${prefix}">前月</button><button class="secondary" type="button" data-calendar-month-shift="1" data-calendar-prefix="${prefix}">翌月</button><button class="secondary" type="button" data-export-calendar="${prefix}">カレンダーへ書き出し</button></div></div><div class="calendar-scroll" data-calendar-grid="${prefix}">${renderCalendarMonth(prefix, items)}</div><section class="group-panel calendar-form"><h3>予定を登録</h3><form id="${prefix}-calendar-form" data-calendar-form="${prefix}"><input type="hidden" name="id"><div class="field"><label for="${prefix}-calendar-title">予定名</label><input id="${prefix}-calendar-title" name="title" required maxlength="100"></div><div class="field-grid"><div class="field"><label for="${prefix}-calendar-start">開始日時</label><input id="${prefix}-calendar-start" name="startsAt" type="datetime-local" required></div><div class="field"><label for="${prefix}-calendar-end">終了日時</label><input id="${prefix}-calendar-end" name="endsAt" type="datetime-local" required></div></div><div class="field-grid"><div class="field"><label for="${prefix}-calendar-label">ラベル</label><input id="${prefix}-calendar-label" name="label" maxlength="40" placeholder="例：大会準備"></div><div class="field"><label for="${prefix}-calendar-color">色</label><input id="${prefix}-calendar-color" name="color" type="color" value="#347c73"></div></div><div class="field"><label for="${prefix}-calendar-description">メモ</label><textarea id="${prefix}-calendar-description" name="description" maxlength="500"></textarea></div><p class="error" id="${prefix}-calendar-error" role="alert"></p><div class="portal-actions"><button class="primary" type="submit" data-calendar-save="${prefix}">予定を登録</button><button class="secondary" type="button" data-calendar-cancel-edit="${prefix}" hidden>編集を取り消す</button></div></form></section><div class="portal-list calendar-event-list"><h3>予定一覧</h3>${items.length ? items.map((item) => `<article class="portal-item"><div class="calendar-event-row"><div class="calendar-event-row-main"><h4 class="calendar-event-row-title"><span class="calendar-color-dot" style="--event-color:${item.color}"></span>${escapeHtml(item.title)}</h4><div class="portal-meta">${new Date(item.startsAt).toLocaleString('ja-JP')} 〜 ${new Date(item.endsAt).toLocaleString('ja-JP')}${item.owner ? ` ・ ${escapeHtml(item.owner.name)}` : ''}${item.label ? ` ・ ${escapeHtml(item.label)}` : ''}</div>${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}</div><div class="team-actions"><button class="team-action" type="button" data-edit-calendar-item="${item.id}" data-calendar-prefix="${prefix}">編集</button><button class="team-action team-action-danger" type="button" data-delete-calendar-item="${item.id}" data-calendar-prefix="${prefix}">削除</button></div></div></article>`).join('') : '<div class="empty">予定はありません。</div>'}</div></section>`;
+    }
+
+    function bindCalendarSection(prefix, items) {
+      const section = document.querySelector(`#${prefix}-calendar`);
+      if (!section) return;
+      section.querySelectorAll('[data-calendar-month-shift]').forEach((button) => {
+        button.addEventListener('click', () => {
+          calendarVisibleMonth = new Date(calendarVisibleMonth.getFullYear(), calendarVisibleMonth.getMonth() + Number(button.dataset.calendarMonthShift), 1);
+          section.querySelector(`[data-calendar-month-title="${prefix}"]`).textContent = `${calendarVisibleMonth.getFullYear()}年${calendarVisibleMonth.getMonth() + 1}月`;
+          section.querySelector(`[data-calendar-grid="${prefix}"]`).innerHTML = renderCalendarMonth(prefix, items);
+          bindCalendarDayButtons(section, prefix, items);
+        });
+      });
+      bindCalendarDayButtons(section, prefix, items);
+      section.querySelector(`[data-calendar-form="${prefix}"]`).addEventListener('submit', submitCalendarItem);
+      section.querySelectorAll('[data-edit-calendar-item]').forEach((button) => {
+        button.addEventListener('click', () => openCalendarEditor(prefix, items.find((item) => item.id === button.dataset.editCalendarItem)));
+      });
+      section.querySelectorAll('[data-delete-calendar-item]').forEach((button) => {
+        button.addEventListener('click', () => deleteCalendarItem(prefix, button.dataset.deleteCalendarItem));
+      });
+      section.querySelector(`[data-calendar-cancel-edit="${prefix}"]`).addEventListener('click', () => resetCalendarEditor(prefix));
+      section.querySelector(`[data-export-calendar="${prefix}"]`).addEventListener('click', () => exportCalendar(prefix, items));
+    }
+
+    function bindCalendarDayButtons(section, prefix, items) {
+      section.querySelectorAll('[data-calendar-date]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const date = button.dataset.calendarDate;
+          const selectedDate = new Date(`${date}T00:00:00`);
+          if (selectedDate.getMonth() !== calendarVisibleMonth.getMonth()) {
+            calendarVisibleMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+            section.querySelector(`[data-calendar-month-title="${prefix}"]`).textContent = `${calendarVisibleMonth.getFullYear()}年${calendarVisibleMonth.getMonth() + 1}月`;
+            section.querySelector(`[data-calendar-grid="${prefix}"]`).innerHTML = renderCalendarMonth(prefix, items);
+            bindCalendarDayButtons(section, prefix, items);
+          }
+          const form = section.querySelector(`[data-calendar-form="${prefix}"]`);
+          form.elements.startsAt.value = `${date}T09:00`;
+          form.elements.endsAt.value = `${date}T10:00`;
+          form.elements.title.focus();
+        });
+      });
+    }
+
+    function openCalendarEditor(prefix, item) {
+      if (!item) return;
+      const form = document.querySelector(`#${prefix}-calendar-form`);
+      form.elements.id.value = item.id;
+      form.elements.title.value = item.title;
+      form.elements.startsAt.value = toLocalDateTime(item.startsAt);
+      form.elements.endsAt.value = toLocalDateTime(item.endsAt);
+      form.elements.label.value = item.label || '';
+      form.elements.color.value = item.color;
+      form.elements.description.value = item.description || '';
+      document.querySelector(`[data-calendar-save="${prefix}"]`).textContent = '変更を保存';
+      document.querySelector(`[data-calendar-cancel-edit="${prefix}"]`).hidden = false;
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function resetCalendarEditor(prefix) {
+      const form = document.querySelector(`#${prefix}-calendar-form`);
+      form.reset();
+      form.elements.id.value = '';
+      document.querySelector(`[data-calendar-save="${prefix}"]`).textContent = '予定を登録';
+      document.querySelector(`[data-calendar-cancel-edit="${prefix}"]`).hidden = true;
+      document.querySelector(`#${prefix}-calendar-error`).textContent = '';
+    }
+
+    async function submitCalendarItem(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const prefix = form.dataset.calendarForm;
+      const data = new FormData(form);
+      const id = String(data.get('id') || '');
+      try {
+        await request(id ? `/api/calendar/${encodeURIComponent(id)}` : '/api/calendar', {
+          method: id ? 'PATCH' : 'POST',
+          body: JSON.stringify({
+            title: data.get('title'),
+            startsAt: new Date(data.get('startsAt')).getTime(),
+            endsAt: new Date(data.get('endsAt')).getTime(),
+            label: data.get('label'),
+            color: data.get('color'),
+            description: data.get('description'),
+          }),
+        });
+        if (prefix === 'admin') await refreshAdmin();
+        else await showHome(true);
+      } catch (failure) {
+        document.querySelector(`#${prefix}-calendar-error`).textContent = failure.message;
+      }
+    }
+
+    async function deleteCalendarItem(prefix, id) {
+      if (!window.confirm('この予定を削除しますか？')) return;
+      try {
+        await request(`/api/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (prefix === 'admin') await refreshAdmin();
+        else await showHome(true);
+      } catch (failure) {
+        window.alert(failure.message);
+      }
+    }
+
+    function escapeIcsText(value) {
+      return String(value || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+    }
+
+    function foldIcsLine(value) {
+      const encoder = new TextEncoder();
+      const lines = [];
+      let line = '';
+      let bytes = 0;
+      for (const character of value) {
+        const characterBytes = encoder.encode(character).length;
+        if (bytes + characterBytes > 75) {
+          lines.push(line);
+          line = ` ${character}`;
+          bytes = 1 + characterBytes;
+        } else {
+          line += character;
+          bytes += characterBytes;
+        }
+      }
+      lines.push(line);
+      return lines.join('\r\n');
+    }
+
+    function exportCalendar(prefix, items) {
+      const utcDate = (timestamp) => new Date(timestamp).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Sokuho Result//Calendar//JA',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        ...items.flatMap((item) => [
+          'BEGIN:VEVENT',
+          `UID:${item.id}@sokuho-result.com`,
+          `DTSTAMP:${utcDate(Date.now())}`,
+          `DTSTART:${utcDate(item.startsAt)}`,
+          `DTEND:${utcDate(item.endsAt)}`,
+          `SUMMARY:${escapeIcsText(item.title)}`,
+          `CATEGORIES:${escapeIcsText(item.label || '予定')}`,
+          `DESCRIPTION:${escapeIcsText([item.label, item.description, item.owner ? `登録者: ${item.owner.name}` : ''].filter(Boolean).join('\n'))}`,
+          'END:VEVENT',
+        ]),
+        'END:VCALENDAR',
+      ].map(foldIcsLine).join('\r\n');
+      const url = URL.createObjectURL(new Blob([lines], { type: 'text/calendar;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${prefix}-予定.ics`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function profileAvatarMarkup(member) {
@@ -715,13 +1023,16 @@
         <section class="intro dashboard-heading"><div><div class="eyebrow">運営者ページ</div><h1>${escapeHtml(currentUser.name)} さん</h1><p class="intro-copy">大会の作成と速報記録を管理します。</p></div><button class="secondary" id="logout-button">ログアウト</button></section>
         <div class="organizer-layout"><aside class="admin-sidebar organizer-sidebar" aria-label="運営者メニュー"><h2>運営メニュー</h2><nav>
           <a href="${pageUrl('/')}#organizer-announcements">${organizerIcon('announcement')}<span>お知らせ</span></a>
+          <a href="${pageUrl('/')}#organizer-calendar">${organizerIcon('create')}<span>予定</span></a>
           <a href="${pageUrl('/')}#organizer-support">${organizerIcon('support')}<span>お問い合わせ</span></a>
           <a href="${pageUrl('/')}#organizer-venue-requests">${organizerIcon('venue')}<span>会場申請</span></a>
           <a href="${pageUrl('/')}#organizer-teams">${organizerIcon('teams')}<span>チーム</span></a>
+          <a href="${pageUrl('/')}#organizer-roster">${organizerIcon('teams')}<span>選手名簿</span></a>
           <a href="${pageUrl('/')}#organizer-create-race">${organizerIcon('create')}<span>大会を作成</span></a>
           <a href="${pageUrl('/')}#organizer-races">${organizerIcon('races')}<span>担当大会</span></a>
         </nav></aside><div class="organizer-content">
         <section class="admin-table" id="organizer-announcements" data-organizer-section="organizer-announcements"><h2>アップデートのお知らせ</h2><div class="announcement-filter" role="group" aria-label="お知らせの表示"><button type="button" data-announcement-view="visible" aria-pressed="${organizerAnnouncementView === 'visible'}">表示中 <span>${portal.announcements.filter((item) => !item.hidden).length}</span></button><button type="button" data-announcement-view="hidden" aria-pressed="${organizerAnnouncementView === 'hidden'}">非表示 <span>${portal.announcements.filter((item) => item.hidden).length}</span></button></div><div data-announcement-panel="visible" ${organizerAnnouncementView === 'visible' ? '' : 'hidden'}>${portal.announcements.some((item) => !item.hidden) ? `<div class="portal-list">${portal.announcements.filter((item) => !item.hidden).map((item) => renderOrganizerAnnouncement(item)).join('')}</div>` : '<div class="empty">表示中のお知らせはありません。</div>'}</div><div data-announcement-panel="hidden" ${organizerAnnouncementView === 'hidden' ? '' : 'hidden'}>${portal.announcements.some((item) => item.hidden) ? `<div class="portal-list">${portal.announcements.filter((item) => item.hidden).map((item) => renderOrganizerAnnouncement(item, true)).join('')}</div>` : '<div class="empty">非表示のお知らせはありません。</div>'}</div></section>
+        ${renderCalendarSection('organizer', portal.calendarItems || [])}
         <section class="admin-table" id="organizer-support" data-organizer-section="organizer-support"><h2>お問い合わせ</h2>
           <section class="group-panel">
             <form id="support-form">
@@ -753,22 +1064,46 @@
         ${portal.venueRequests.length ? `<div class="portal-list">${portal.venueRequests.map((item) => `<article class="portal-item"><h3>${escapeHtml(item.country)} ・ ${escapeHtml(item.name)} <span class="status-label">${venueRequestStatusLabel(item.status)}</span></h3><div class="portal-meta">${escapeHtml(item.raceTitle)} ・ 申請 ${new Date(item.createdAt).toLocaleString('ja-JP')}</div><p>所在地: ${escapeHtml(item.location)}</p><p>申請理由: ${escapeHtml(item.reason)}</p><p><a href="${escapeHtml(item.website)}" target="_blank" rel="noopener noreferrer">提出した公式情報を確認</a></p>${item.adminNote ? `<div class="portal-message admin-message">管理者からの回答: ${escapeHtml(item.adminNote)}</div>` : ''}</article>`).join('')}</div>` : '<div class="empty">会場申請はまだありません。</div>'}
         </section>
         <section class="admin-table" id="organizer-teams" data-organizer-section="organizer-teams"><h2>チーム・所属メンバー</h2><p class="hint">正式名称・略称・地域・所属を分けて登録できます。選手・マネージャーのプロフィールと公開ページを管理します。以前の「東京都・学校名」のような地域欄は、都道府県名を判別できる場合に地域と所属へ分けて表示します。正式名称や略称が古い場合は「チーム情報を編集」から修正してください。</p><button class="primary" id="create-team-button" type="button">チームページを作成</button>${renderTeamCards(teams)}</section>
+        ${renderRosterSection('organizer', teams)}
         <section class="panel create-layout" id="organizer-create-race" data-organizer-section="organizer-create-race">
           <form class="create-form" id="create-form">
             <h2 class="section-title">大会を作成</h2>
+            <div class="field"><label for="race-creation-type">開催区分</label><select id="race-creation-type" name="applicationType"><option value="local">自由開催・ローカル大会（申請不要）</option><option value="practice">校内練習・トライアル（申請不要）</option><option value="official">公式大会（管理者の承認が必要）</option></select></div>
             <div class="field"><label for="race-title">大会名</label><input id="race-title" name="title" placeholder="例：春季陸上競技記録会" required maxlength="80"></div>
             <div class="field-grid">
               <div class="field"><label for="race-date">開催日</label><input id="race-date" name="date" type="date" value="${new Date().toISOString().slice(0, 10)}"></div>
               <div class="field"><label for="race-venue">会場</label><input id="race-venue" name="venue" list="race-venue-options" placeholder="会場名を入力" maxlength="80" autocomplete="off"><datalist id="race-venue-options">${portal.venues.map((venue) => `<option value="${escapeHtml(venue.name)}" label="${escapeHtml(`${venue.sokuhoCode} ・ ${venue.country || '国未登録'} ・ ${venue.location || ''}`)}"></option>`).join('')}</datalist></div>
             </div>
             <p class="hint">会場名を入力すると、管理者が登録した国内・海外の会場候補が表示されます。候補にない会場も入力できます。</p>
+            <section class="group-panel" id="official-meet-policy-preview" data-policy-set="${portal.officialMeetPolicy ? 'true' : 'false'}" hidden><h3>管理者が定めた公式大会の基準</h3><p>${portal.officialMeetPolicy ? formatTeamText(portal.officialMeetPolicy) : '管理者が申請基準を設定するまで、公式大会は申請できません。'}</p></section>
+            <label class="checkbox-field" id="official-meet-acceptance-wrap" hidden><input name="acceptedCriteria" type="checkbox" disabled>公式大会の基準を確認し、申請内容が基準に合致することを確認しました</label>
+            <div class="field" id="official-meet-reason-wrap" hidden><label for="official-meet-reason">開催目的・公式性の根拠（20文字以上）</label><textarea id="official-meet-reason" name="applicationReason" minlength="20" maxlength="2000" disabled></textarea></div>
             <p class="error" id="create-error" role="alert"></p>
-            <button class="primary wide" type="submit">大会ページを作成</button>
+            <button class="primary wide" id="race-submit-button" type="submit">大会ページを作成</button>
           </form>
+          ${portal.raceApplications?.length ? `<div class="portal-list"><h3>公式大会の申請履歴</h3>${portal.raceApplications.map((item) => `<article class="portal-item"><h4>${escapeHtml(item.title)} <span class="status-label">${item.status === 'pending' ? '審査待ち' : item.status === 'approved' ? '承認済み' : '却下'}</span></h4><div class="portal-meta">申請 ${new Date(item.createdAt).toLocaleString('ja-JP')} ・ ${item.date || '開催日未設定'}</div>${item.adminNote ? `<div class="portal-message admin-message">管理者からの回答: ${escapeHtml(item.adminNote)}</div>` : ''}${item.raceId ? `<a href="${pageUrl(`/r/${encodeURIComponent(item.raceId)}`)}" data-race-id="${item.raceId}">承認された大会を開く</a>` : ''}</article>`).join('')}</div>` : ''}
         </section>
         <section class="dashboard-list" id="organizer-races" data-organizer-section="organizer-races"><h2>担当する大会</h2>${races.length ? `<div class="table-wrap"><table><thead><tr><th>大会名</th><th>開催日</th><th>会場</th><th>役割</th><th>主催者</th><th>共同運営者数</th><th>競技数</th><th></th></tr></thead><tbody>${races.map((item) => `<tr><td class="athlete-name" data-label="大会名">${escapeHtml(item.title)}</td><td data-label="開催日">${escapeHtml(item.date || '—')}</td><td data-label="会場">${escapeHtml(item.venue || '—')}</td><td data-label="役割">${item.relation === 'owner' ? '主催者' : '共同運営者'}</td><td data-label="主催者">${escapeHtml(item.owner?.name || '不明')}</td><td data-label="共同運営者数">${item.groupMemberCount}</td><td data-label="競技数">${item.events.length}</td><td data-label="操作"><a href="${pageUrl(`/r/${encodeURIComponent(item.id)}`)}" data-race-id="${item.id}">大会を開く</a></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">担当する大会はまだありません。</div>'}</section></div></div>`;
       animatePage(animate);
+      document.querySelector('#team-affiliation-code').innerHTML = affiliationCodeOptions(portal.affiliationCodes || []);
+      const organizerRaceTable = document.querySelector('#organizer-races table');
+      if (organizerRaceTable) {
+        const typeHeader = document.createElement('th');
+        typeHeader.textContent = '区分';
+        organizerRaceTable.tHead.rows[0].insertBefore(typeHeader, organizerRaceTable.tHead.rows[0].cells[1]);
+        races.forEach((item, index) => {
+          const cell = organizerRaceTable.tBodies[0].rows[index].insertCell(1);
+          cell.dataset.label = '区分';
+          cell.textContent = item.type === 'official' ? '公式' : item.type === 'practice' ? '校内練習' : 'ローカル';
+        });
+      }
+      bindCalendarSection('organizer', portal.calendarItems || []);
+      document.querySelectorAll('#organizer-roster-affiliation, #organizer-roster-event').forEach((select) => {
+        select.addEventListener('change', () => filterRoster('organizer'));
+      });
       document.querySelector('#create-form').addEventListener('submit', createRace);
+      document.querySelector('#race-creation-type').addEventListener('change', updateRaceCreationMode);
+      updateRaceCreationMode();
       document.querySelector('#logout-button').addEventListener('click', logout);
       document.querySelector('#support-form').addEventListener('submit', submitSupportRequest);
       document.querySelector('#venue-request-form').addEventListener('submit', submitVenueRequest);
@@ -902,6 +1237,47 @@
         <section class="admin-table" id="admin-organizers" data-admin-section="admin-organizers"><h2>管理者・運営者アカウント</h2>${oneTimePassword ? `<section class="group-panel"><h3>一時パスワード（今回のみ表示）</h3><p>${escapeHtml(oneTimePassword.name)} ・ ${escapeHtml(oneTimePassword.email)}</p><p><strong>${escapeHtml(oneTimePassword.password)}</strong></p><p class="hint">このパスワードは保存されません。本人確認のうえ、安全な別経路で本人に伝えてください。本人は初回ログイン後にパスワード変更が必要です。</p><button class="secondary" data-dismiss-reset-password>表示を閉じる</button></section>` : ''}<section class="group-panel"><h3>管理者を追加</h3><form id="create-admin-form" class="account-create-form"><div class="field-grid"><div class="field"><label for="new-admin-name">管理者名</label><input id="new-admin-name" name="name" required maxlength="80"></div><div class="field"><label for="new-admin-email">メールアドレス</label><input id="new-admin-email" name="email" type="email" required maxlength="254"></div></div><p class="error" role="alert"></p><button class="primary" type="submit">管理者を追加</button></form><p class="hint">初期管理者はGitHub Secretで管理され、この画面からメール変更・削除できません。追加した管理者には一時パスワードが発行され、初回ログイン時に変更が必要です。</p></section><section class="group-panel"><h3>運営者を追加</h3><form id="create-organizer-form" class="account-create-form"><div class="field-grid"><div class="field"><label for="new-organizer-name">運営者名</label><input id="new-organizer-name" name="name" required maxlength="60"></div><div class="field"><label for="new-organizer-email">メールアドレス</label><input id="new-organizer-email" name="email" type="email" required maxlength="254"></div></div><p class="error" role="alert"></p><button class="primary" type="submit">運営者を追加</button></form></section><h3>管理者一覧</h3>${summary.admins.length ? `<div class="table-wrap"><table><thead><tr><th>名前</th><th>メールアドレス</th><th>登録日</th><th>操作</th></tr></thead><tbody>${summary.admins.map((item) => `<tr><td class="athlete-name" data-label="名前">${escapeHtml(item.name)}</td><td data-label="メールアドレス">${escapeHtml(item.email)}${item.isPrimary ? '<br><span class="hint">初期管理者・Secret管理</span>' : ''}</td><td data-label="登録日">${item.createdAt ? new Date(item.createdAt).toLocaleDateString('ja-JP') : '—'}</td><td data-label="操作"><button class="secondary" data-edit-admin="${item.id}" data-account-name="${escapeHtml(item.name)}" data-account-email="${escapeHtml(item.email)}">編集</button>${item.isPrimary ? '' : ` <button class="danger" data-delete-admin="${item.id}" data-account-name="${escapeHtml(item.name)}">削除</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">管理者はまだ登録されていません。</div>'}<h3>運営者一覧</h3>${summary.organizers.length ? `<div class="table-wrap"><table><thead><tr><th>名前</th><th>メールアドレス</th><th>主催大会</th><th>共同参加</th><th>登録日</th><th>操作</th></tr></thead><tbody>${summary.organizers.map((item) => `<tr><td class="athlete-name" data-label="名前">${escapeHtml(item.name)}</td><td data-label="メールアドレス">${escapeHtml(item.email)}</td><td data-label="主催大会">${item.ownedRaceCount}</td><td data-label="共同参加">${item.collaborationCount}</td><td data-label="登録日">${new Date(item.createdAt).toLocaleDateString('ja-JP')}</td><td data-label="操作"><button class="secondary" data-edit-organizer="${item.id}" data-account-name="${escapeHtml(item.name)}" data-account-email="${escapeHtml(item.email)}">編集</button> <button class="secondary" data-reset-password="${item.id}" data-organizer-name="${escapeHtml(item.name)}" data-organizer-email="${escapeHtml(item.email)}">一時PW発行</button> <button class="danger" data-delete-organizer="${item.id}" data-organizer-name="${escapeHtml(item.name)}">削除</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">運営者はまだ登録されていません。</div>'}</section>
         <section class="admin-table" id="admin-races" data-admin-section="admin-races"><h2>大会一覧</h2>${summary.races.length ? `<div class="table-wrap"><table><thead><tr><th>大会名</th><th>主催者</th><th>共同運営者</th><th>作成日</th><th>速報URL</th><th>大会</th><th>操作</th></tr></thead><tbody>${summary.races.map((item) => `<tr><td class="athlete-name" data-label="大会名">${escapeHtml(item.title)}</td><td data-label="主催者">${escapeHtml(item.owner?.name || 'アカウント削除済み')}<br>${escapeHtml(item.owner?.email || '')}</td><td data-label="共同運営者">${item.collaborators.length ? item.collaborators.map((member) => escapeHtml(member.name)).join('、') : '—'}</td><td data-label="作成日">${new Date(item.createdAt).toLocaleDateString('ja-JP')}</td><td class="race-url" data-label="速報URL"><a href="${pageUrl(item.publicPath)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(pageUrl(item.publicPath), location.origin).href)}</a><br><button class="secondary" type="button" data-copy-race-url="${item.id}">URLをコピー</button></td><td data-label="大会"><a href="${pageUrl(item.publicPath)}" target="_blank" rel="noopener noreferrer">大会を開く</a></td><td data-label="操作"><button class="danger" data-delete-race="${item.id}" data-race-title="${escapeHtml(item.title)}">削除</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">大会はまだ作成されていません。</div>'}</section>
         <section class="admin-table" id="admin-audit" data-admin-section="admin-audit"><h2>競技情報の変更履歴</h2>${summary.auditLog.length ? `<div class="portal-list">${summary.auditLog.map((entry) => `<article class="audit-entry"><h3>${entry.action === 'event_order_changed' ? '競技順を変更' : '競技・選手・記録を編集'}</h3><div class="portal-meta">${escapeHtml(entry.raceTitle || '大会')} ・ ${escapeHtml(entry.actor?.name || '削除済み運営者')} ・ ${new Date(entry.createdAt).toLocaleString('ja-JP')}</div><details><summary>変更前・変更後を表示</summary><strong>変更前</strong><pre>${escapeHtml(auditSnapshotSummary(entry.before))}</pre><strong>変更後</strong><pre>${escapeHtml(auditSnapshotSummary(entry.after))}</pre></details></article>`).join('')}</div>` : '<div class="empty">競技情報の変更履歴はまだありません。</div>'}</section></div></div>`;
+      if (!summary.isSubadmin) {
+        const policyLink = document.createElement('a');
+        policyLink.href = `${pageUrl('/admin')}#admin-official-policy`;
+        policyLink.textContent = '公式大会基準';
+        document.querySelector('.admin-sidebar a[href$="#admin-races"]')?.before(policyLink);
+        const policySection = document.createElement('section');
+        policySection.className = 'admin-table';
+        policySection.id = 'admin-official-policy';
+        policySection.dataset.adminSection = policySection.id;
+        policySection.innerHTML = `<h2>公式大会の申請基準</h2><section class="group-panel"><form id="official-meet-policy-form"><div class="field"><label for="official-meet-policy">承認条件</label><textarea id="official-meet-policy" name="criteria" required minlength="20" maxlength="5000">${escapeHtml(summary.officialMeetPolicy || '')}</textarea></div><p class="hint">ここに設定した基準が運営者の申請画面に表示されます。申請時点の基準は各申請に保存されます。</p><p class="error" id="official-meet-policy-error" role="alert"></p><button class="primary" type="submit">基準を保存</button></form></section>`;
+        document.querySelector('#admin-races')?.before(policySection);
+
+        const applicationLink = document.createElement('a');
+        applicationLink.href = `${pageUrl('/admin')}#admin-race-applications`;
+        applicationLink.textContent = '大会開催申請';
+        document.querySelector('.admin-sidebar a[href$="#admin-races"]')?.before(applicationLink);
+        const applicationSection = document.createElement('section');
+        applicationSection.className = 'admin-table';
+        applicationSection.id = 'admin-race-applications';
+        applicationSection.dataset.adminSection = applicationSection.id;
+        applicationSection.innerHTML = `<h2>公式大会の開催申請</h2>${summary.raceApplications?.length ? `<div class="portal-list">${summary.raceApplications.map((item) => `<article class="portal-item"><h3>${escapeHtml(item.title)} <span class="status-label">${item.status === 'pending' ? '審査待ち' : item.status === 'approved' ? '承認済み' : '却下'}</span></h3><div class="portal-meta">${escapeHtml(item.organizer?.name || '削除済み運営者')} ・ ${escapeHtml(item.organizer?.email || '')} ・ ${item.date || '開催日未設定'} ・ ${new Date(item.createdAt).toLocaleString('ja-JP')}</div><p>会場: ${escapeHtml(item.venue || '未定')}</p><p>申請理由: ${escapeHtml(item.reason)}</p><details><summary>申請時点の基準</summary><p>${escapeHtml(item.criteriaAtSubmission)}</p></details>${item.status === 'pending' ? `<form class="race-application-review-form" data-application-id="${item.id}"><div class="field"><label>審査メモ（却下時は理由を必須入力）</label><textarea name="adminNote" maxlength="1000"></textarea></div><div class="portal-actions"><button class="primary" type="submit" name="status" value="approved">承認して大会作成</button><button class="danger" type="submit" name="status" value="rejected">却下</button></div><p class="error" role="alert"></p></form>` : `<div class="portal-message admin-message">${item.status === 'approved' ? `大会ID: ${escapeHtml(item.raceId || '')}` : `審査結果: 却下`}${item.adminNote ? `<br>管理者メモ: ${escapeHtml(item.adminNote)}` : ''}</div>`}</article>`).join('')}</div>` : '<div class="empty">大会開催申請はありません。</div>'}`;
+        document.querySelector('#admin-races')?.before(applicationSection);
+      }
+      const calendarLink = document.createElement('a');
+      calendarLink.href = `${pageUrl('/admin')}#admin-calendar`;
+      calendarLink.textContent = '予定';
+      document.querySelector('.admin-sidebar a[href$="#admin-races"]')?.before(calendarLink);
+      const calendarTemplate = document.createElement('template');
+      calendarTemplate.innerHTML = renderCalendarSection('admin', summary.calendarItems || []);
+      document.querySelector('#admin-races')?.before(calendarTemplate.content.firstElementChild);
+      const adminRaceTable = document.querySelector('#admin-races table');
+      if (adminRaceTable) {
+        const typeHeader = document.createElement('th');
+        typeHeader.textContent = '区分';
+        adminRaceTable.tHead.rows[0].insertBefore(typeHeader, adminRaceTable.tHead.rows[0].cells[1]);
+        summary.races.forEach((item, index) => {
+          const cell = adminRaceTable.tBodies[0].rows[index].insertCell(1);
+          cell.dataset.label = '区分';
+          cell.textContent = item.type === 'official' ? '公式' : item.type === 'practice' ? '校内練習' : 'ローカル';
+        });
+      }
       document.querySelector('#edit-un-member-countries').innerHTML = countryOptionsMarkup(summary.countryCodes);
       if (!summary.isSubadmin || summary.permissions.includes('teams')) {
         const teamLink = document.createElement('a');
@@ -912,8 +1288,50 @@
         teamSection.className = 'admin-table';
         teamSection.id = 'admin-teams';
         teamSection.dataset.adminSection = 'admin-teams';
-        teamSection.innerHTML = `<h2>チーム・所属メンバー（閲覧・削除）</h2><p class="hint">全チームの公開情報を確認できます。管理者は編集できず、削除のみ可能です。</p>${renderTeamCards(summary.teams || [], true)}<h3>管理者による削除履歴</h3>${summary.teamAuditLog?.length ? `<div class="portal-list">${summary.teamAuditLog.map((entry) => `<article class="portal-item"><h4>${entry.action === 'team_deleted' ? 'チームを削除' : 'メンバーを削除'}</h4><div class="portal-meta">${escapeHtml(entry.teamName)}${entry.memberName ? ` ・ ${escapeHtml(entry.memberName)}` : ` ・ 所属${entry.memberCount}名`}</div><div class="portal-meta">${escapeHtml(entry.actor?.name || '削除済み管理者')} ・ ${new Date(entry.createdAt).toLocaleString('ja-JP')}</div></article>`).join('')}</div>` : '<div class="empty">削除履歴はありません。</div>'}`;
+        teamSection.innerHTML = `<h2>チーム・所属メンバー</h2><p class="hint">全チームのプロフィールを確認・編集できます。</p>${renderTeamCards(summary.teams || [], true, !summary.isSubadmin)}<h3>管理者による削除履歴</h3>${summary.teamAuditLog?.length ? `<div class="portal-list">${summary.teamAuditLog.map((entry) => `<article class="portal-item"><h4>${entry.action === 'team_deleted' ? 'チームを削除' : entry.action === 'member_deleted' ? 'メンバーを削除' : 'プロフィールを編集'}</h4><div class="portal-meta">${escapeHtml(entry.teamName)}${entry.memberName ? ` ・ ${escapeHtml(entry.memberName)}` : ` ・ 所属${entry.memberCount}名`}</div><div class="portal-meta">${escapeHtml(entry.actor?.name || '削除済み管理者')} ・ ${new Date(entry.createdAt).toLocaleString('ja-JP')}</div></article>`).join('')}</div>` : '<div class="empty">削除履歴はありません。</div>'}`;
         document.querySelector('#admin-races')?.before(teamSection);
+        const rosterLink = document.createElement('a');
+        rosterLink.href = `${pageUrl('/admin')}#admin-roster`;
+        rosterLink.textContent = '選手名簿';
+        document.querySelector('.admin-sidebar a[href$="#admin-teams"]')?.after(rosterLink);
+        const rosterTemplate = document.createElement('template');
+        rosterTemplate.innerHTML = renderRosterSection('admin', summary.teams || []);
+        document.querySelector('#admin-teams')?.after(rosterTemplate.content.firstElementChild);
+      }
+      if (!summary.isSubadmin) {
+        const codeLink = document.createElement('a');
+        codeLink.href = `${pageUrl('/admin')}#admin-affiliation-codes`;
+        codeLink.textContent = '所属コード';
+        document.querySelector('.admin-sidebar a[href$="#admin-teams"]')?.after(codeLink);
+        const codeSection = document.createElement('section');
+        codeSection.className = 'admin-table';
+        codeSection.id = 'admin-affiliation-codes';
+        codeSection.dataset.adminSection = codeSection.id;
+        codeSection.innerHTML = `<h2>所属コード管理</h2><section class="group-panel"><form id="affiliation-code-form"><div class="field-grid"><div class="field"><label for="affiliation-code-value">所属コード</label><input id="affiliation-code-value" name="code" required maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9-]*"></div><div class="field"><label for="affiliation-code-name">所属名</label><input id="affiliation-code-name" name="name" required maxlength="100"></div></div><p class="hint">コードは英数字とハイフンで登録します。使用中のコードは削除できません。</p><p class="error" id="affiliation-code-error" role="alert"></p><button class="primary" type="submit">所属コードを登録</button></form></section>${summary.affiliationCodes?.length ? `<div class="table-wrap"><table><thead><tr><th>コード</th><th>所属名</th><th>操作</th></tr></thead><tbody>${summary.affiliationCodes.map((item) => `<tr><td class="venue-code" data-label="コード">${escapeHtml(item.code)}</td><td data-label="所属名">${escapeHtml(item.name)}</td><td data-label="操作"><button class="secondary" type="button" data-edit-affiliation-code="${item.id}" data-code="${escapeHtml(item.code)}" data-code-name="${escapeHtml(item.name)}">編集</button><button class="danger" type="button" data-delete-affiliation-code="${item.id}" data-code-name="${escapeHtml(item.name)}">削除</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">所属コードは登録されていません。</div>'}`;
+        document.querySelector('#admin-teams')?.after(codeSection);
+      }
+      const organizerCreateForm = document.querySelector('#create-organizer-form');
+      if (organizerCreateForm) {
+        const affiliationField = document.createElement('div');
+        affiliationField.className = 'field';
+        affiliationField.innerHTML = '<label for="new-organizer-affiliation">所属</label><input id="new-organizer-affiliation" name="affiliation" maxlength="120" placeholder="例：東京都高等学校体育連盟">';
+        organizerCreateForm.querySelector('.field-grid')?.after(affiliationField);
+      }
+      const organizerHeading = [...document.querySelectorAll('#admin-organizers h3')]
+        .find((heading) => heading.textContent === '運営者一覧');
+      const organizerTable = organizerHeading?.nextElementSibling?.querySelector('table');
+      if (organizerTable) {
+        const affiliationHeader = document.createElement('th');
+        affiliationHeader.textContent = '所属';
+        organizerTable.tHead.rows[0].insertBefore(affiliationHeader, organizerTable.tHead.rows[0].cells[2]);
+        summary.organizers.forEach((organizer, index) => {
+          const row = organizerTable.tBodies[0].rows[index];
+          const affiliationCell = row.insertCell(2);
+          affiliationCell.dataset.label = '所属';
+          affiliationCell.textContent = organizer.affiliation || '—';
+          const editButton = row.querySelector('[data-edit-organizer]');
+          if (editButton) editButton.dataset.accountAffiliation = organizer.affiliation || '';
+        });
       }
       if (summary.isSubadmin) {
         document.querySelector('h1')?.replaceChildren(document.createTextNode('サブ管理者ダッシュボード'));
@@ -967,6 +1385,19 @@
       document.querySelector('#create-organizer-form')?.addEventListener('submit', submitAccountCreate);
       document.querySelector('#maintenance-form').addEventListener('submit', submitMaintenance);
       document.querySelector('#announcement-form').addEventListener('submit', submitAnnouncement);
+      document.querySelector('#official-meet-policy-form')?.addEventListener('submit', submitOfficialMeetPolicy);
+      document.querySelectorAll('.race-application-review-form').forEach((form) => form.addEventListener('submit', reviewRaceApplication));
+      document.querySelector('#affiliation-code-form')?.addEventListener('submit', submitAffiliationCode);
+      document.querySelectorAll('[data-edit-affiliation-code]').forEach((button) => {
+        button.addEventListener('click', () => editAffiliationCode(button.dataset.editAffiliationCode, button.dataset.code, button.dataset.codeName));
+      });
+      document.querySelectorAll('[data-delete-affiliation-code]').forEach((button) => {
+        button.addEventListener('click', () => deleteAffiliationCode(button.dataset.deleteAffiliationCode, button.dataset.codeName));
+      });
+      document.querySelectorAll('#admin-roster-affiliation, #admin-roster-event').forEach((select) => {
+        select.addEventListener('change', () => filterRoster('admin'));
+      });
+      bindCalendarSection('admin', summary.calendarItems || []);
       document.querySelector('#venue-form').addEventListener('submit', submitVenue);
       document.querySelectorAll('.venue-review-form').forEach((form) => form.addEventListener('submit', reviewVenueRequest));
       document.querySelectorAll('.admin-ticket-reply-form').forEach((form) => form.addEventListener('submit', submitAdminTicketReply));
@@ -996,7 +1427,7 @@
         ));
       });
       document.querySelectorAll('[data-edit-organizer]').forEach((button) => {
-        button.addEventListener('click', () => editAccount('organizers', button.dataset.editOrganizer, button.dataset.accountName, button.dataset.accountEmail));
+        button.addEventListener('click', () => editAccount('organizers', button.dataset.editOrganizer, button.dataset.accountName, button.dataset.accountEmail, button.dataset.accountAffiliation));
       });
       document.querySelectorAll('[data-delete-admin]').forEach((button) => {
         button.addEventListener('click', () => deleteAdminItem('admins', button.dataset.deleteAdmin, button.dataset.accountName));
@@ -1006,6 +1437,19 @@
       });
       document.querySelectorAll('[data-admin-delete-team]').forEach((button) => {
         button.addEventListener('click', () => deleteTeam(button.dataset.adminDeleteTeam, button.dataset.teamName, true));
+      });
+      document.querySelectorAll('#admin-teams [data-edit-team]').forEach((button) => {
+        button.addEventListener('click', () => openTeamEditor(summary.teams.find((team) => team.id === button.dataset.editTeam)));
+      });
+      document.querySelectorAll('#admin-teams [data-add-team-member]').forEach((button) => {
+        button.addEventListener('click', () => openTeamMemberEditor(button.dataset.addTeamMember));
+      });
+      document.querySelectorAll('#admin-teams [data-edit-team-member]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const team = summary.teams.find((item) => item.id === button.dataset.editTeamMember);
+          const member = team?.members.find((item) => item.id === button.dataset.memberId);
+          if (team && member) openTeamMemberEditor(team.id, member);
+        });
       });
       document.querySelectorAll('[data-admin-delete-team-member]').forEach((button) => {
         button.addEventListener('click', () => deleteTeamMember(
@@ -1098,6 +1542,76 @@
         await refreshAdmin();
       } catch (failure) {
         document.querySelector('#announcement-error').textContent = failure.message;
+      }
+    }
+
+    async function submitOfficialMeetPolicy(event) {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      try {
+        await request('/api/admin/official-meet-policy', {
+          method: 'PATCH',
+          body: JSON.stringify({ criteria: form.get('criteria') }),
+        });
+        await refreshAdmin();
+      } catch (failure) {
+        document.querySelector('#official-meet-policy-error').textContent = failure.message;
+      }
+    }
+
+    async function submitAffiliationCode(event) {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      try {
+        await request('/api/admin/affiliation-codes', {
+          method: 'POST',
+          body: JSON.stringify({ code: form.get('code'), name: form.get('name') }),
+        });
+        await refreshAdmin();
+      } catch (failure) {
+        document.querySelector('#affiliation-code-error').textContent = failure.message;
+      }
+    }
+
+    async function editAffiliationCode(id, currentCode, currentName) {
+      const code = window.prompt('所属コードを入力してください', currentCode);
+      if (code === null) return;
+      const name = window.prompt('所属名を入力してください', currentName);
+      if (name === null) return;
+      try {
+        await request(`/api/admin/affiliation-codes/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ code, name }),
+        });
+        await refreshAdmin();
+      } catch (failure) {
+        window.alert(failure.message);
+      }
+    }
+
+    async function deleteAffiliationCode(id, name) {
+      if (!window.confirm(`所属コード「${name}」を削除しますか？`)) return;
+      try {
+        await request(`/api/admin/affiliation-codes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        await refreshAdmin();
+      } catch (failure) {
+        window.alert(failure.message);
+      }
+    }
+
+    async function reviewRaceApplication(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const status = event.submitter?.value;
+      const data = new FormData(form);
+      try {
+        await request(`/api/admin/race-applications/${encodeURIComponent(form.dataset.applicationId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status, adminNote: data.get('adminNote') }),
+        });
+        await refreshAdmin();
+      } catch (failure) {
+        form.querySelector('[role="alert"]').textContent = failure.message;
       }
     }
 
@@ -1296,6 +1810,7 @@
       const email = String(formData.get('email') || '').trim();
       const payload = { name, email };
       if (type === 'subadmins') payload.affiliation = String(formData.get('affiliation') || '').trim();
+      if (type === 'organizers') payload.affiliation = String(formData.get('affiliation') || '').trim();
       const error = form.querySelector('[role="alert"]');
       error.textContent = '';
       try {
@@ -1316,10 +1831,11 @@
       if (updatedName === null) return;
       const updatedEmail = window.prompt('メールアドレスを入力してください', email);
       if (updatedEmail === null) return;
-      const updatedAffiliation = isSubadmin ? window.prompt('所属を入力してください', affiliation) : affiliation;
-      if (updatedAffiliation === null) return;
+      const editsAffiliation = isSubadmin || type === 'organizers';
+      const updatedAffiliation = editsAffiliation ? window.prompt('所属を入力してください', affiliation) : affiliation;
+      if (editsAffiliation && updatedAffiliation === null) return;
       const payload = { name: updatedName, email: updatedEmail };
-      if (isSubadmin) payload.affiliation = updatedAffiliation;
+      if (editsAffiliation) payload.affiliation = updatedAffiliation;
       try {
         const result = await request(`/api/admin/${type}/${encodeURIComponent(id)}`, {
           method: 'PATCH',
@@ -1580,6 +2096,7 @@
       form.elements.shortName.value = team?.shortName || '';
       form.elements.region.value = team?.region || '';
       form.elements.affiliation.value = team?.affiliation || '';
+      form.elements.affiliationCodeId.value = team?.affiliationCodeId || '';
       form.elements.description.value = team?.description || '';
       document.querySelector('#team-dialog-title').textContent = team ? 'チーム情報を編集' : 'チームページを作成';
       document.querySelector('#team-form-error').textContent = '';
@@ -1596,6 +2113,7 @@
         shortName: data.get('shortName'),
         region: data.get('region'),
         affiliation: data.get('affiliation'),
+        affiliationCodeId: data.get('affiliationCodeId'),
         description: data.get('description'),
       };
       try {
@@ -1604,7 +2122,8 @@
           body: JSON.stringify(payload),
         });
         teamDialog.close();
-        await showHome(true);
+        if (currentUser?.role === 'admin') await refreshAdmin();
+        else await showHome(true);
       } catch (failure) {
         document.querySelector('#team-form-error').textContent = failure.message;
       }
@@ -1616,8 +2135,10 @@
       form.elements.teamId.value = teamId;
       form.elements.memberId.value = member?.id || '';
       form.elements.name.value = member?.name || '';
+      form.elements.nameKana.value = member?.nameKana || '';
       form.elements.memberType.value = member?.memberType || 'athlete';
       form.elements.gradeCategory.value = member?.gradeCategory || '';
+      updateTeamMemberRequirements();
       document.querySelector('#team-member-specialty').value = '';
       renderSpecialties(member?.events || []);
       form.elements.personalBests.value = member?.personalBests || '';
@@ -1630,6 +2151,13 @@
       document.querySelector('#team-member-dialog-title').textContent = member ? 'プロフィールを編集' : '所属メンバーを登録';
       document.querySelector('#team-member-form-error').textContent = '';
       teamMemberDialog.showModal();
+    }
+
+    function updateTeamMemberRequirements() {
+      const form = document.querySelector('#team-member-form');
+      const isAthlete = form.elements.memberType.value === 'athlete';
+      form.elements.nameKana.required = isAthlete;
+      form.elements.gradeCategory.required = isAthlete;
     }
 
     async function compressTeamPhoto(file) {
@@ -1668,6 +2196,7 @@
       const memberId = String(data.get('memberId') || '');
       const payload = {
         name: data.get('name'),
+        nameKana: data.get('nameKana'),
         memberType: data.get('memberType'),
         gradeCategory: data.get('gradeCategory'),
         events: JSON.parse(String(data.get('events') || '[]')),
@@ -1694,7 +2223,8 @@
         );
         teamMemberDialog.close();
         if (result.warning) window.alert(result.warning);
-        await showHome(true);
+        if (currentUser?.role === 'admin') await refreshAdmin();
+        else await showHome(true);
       } catch (failure) {
         error.textContent = failure.message;
       }
@@ -1744,6 +2274,20 @@
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       try {
+        if (form.get('applicationType') === 'official') {
+          await request('/api/organizer/race-applications', {
+            method: 'POST',
+            body: JSON.stringify({
+              title: form.get('title'),
+              date: form.get('date'),
+              venue: form.get('venue'),
+              reason: form.get('applicationReason'),
+              acceptedCriteria: form.get('acceptedCriteria') === 'on',
+            }),
+          });
+          await showHome(true);
+          return;
+        }
         const created = await request('/api/races', {
           method: 'POST',
           body: JSON.stringify({ title: form.get('title'), date: form.get('date'), venue: form.get('venue') }),
@@ -1756,16 +2300,37 @@
       }
     }
 
+    function updateRaceCreationMode() {
+      const official = document.querySelector('#race-creation-type')?.value === 'official';
+      const policyPreview = document.querySelector('#official-meet-policy-preview');
+      const acceptanceWrap = document.querySelector('#official-meet-acceptance-wrap');
+      const acceptance = acceptanceWrap?.querySelector('input');
+      const reasonWrap = document.querySelector('#official-meet-reason-wrap');
+      const reason = document.querySelector('#official-meet-reason');
+      const submit = document.querySelector('#race-submit-button');
+      if (!policyPreview || !acceptance || !reason || !submit) return;
+      policyPreview.hidden = !official;
+      acceptanceWrap.hidden = !official;
+      acceptance.disabled = !official;
+      acceptance.required = official;
+      if (!official) acceptance.checked = false;
+      reasonWrap.hidden = !official;
+      reason.disabled = !official;
+      reason.required = official;
+      submit.disabled = official && policyPreview.dataset.policySet !== 'true';
+      submit.textContent = official ? '管理者へ公式大会を申請' : '大会ページを作成';
+    }
+
     function renderGroupPanel() {
       if (!raceAccess.canManage) return '';
-      if (!raceAccess.isOwner) {
+      if (!raceAccess.canManageGroup) {
         return `<section class="group-panel"><div class="group-panel-head"><div><h2>共同運営グループ</h2><p class="group-owner">主催者: ${escapeHtml(currentGroup?.owner?.name || '不明')}　/　この大会の共同運営メンバーです。</p></div><span class="group-role">共同運営者</span></div></section>`;
       }
       if (!currentGroup) {
         return `<section class="group-panel"><div class="group-panel-head"><div><h2>大会の共同運営グループ</h2><p class="group-owner">登録済みの運営者を招待し、この大会を一緒に運営できます。</p></div><button class="primary" id="create-group">グループを作成</button></div><p class="error" id="group-error" role="alert"></p></section>`;
       }
       const members = currentGroup.members.map((member) => `<li><div><span class="group-member-name">${escapeHtml(member.name)}</span><span class="group-role">共同運営者</span><div class="group-member-detail">${escapeHtml(member.email)}</div></div><button class="danger" data-remove-collaborator="${member.id}">解除</button></li>`).join('');
-      return `<section class="group-panel"><div class="group-panel-head"><div><h2>共同運営グループ</h2><p class="group-owner">主催者: ${escapeHtml(currentGroup.owner?.name || '不明')}　${escapeHtml(currentGroup.owner?.email || '')}</p></div><span class="group-role">主催者</span></div><form class="group-invite-form" id="group-invite-form"><div class="field"><label for="collaborator-email">招待する運営者のメールアドレス</label><input id="collaborator-email" name="email" type="email" autocomplete="off" placeholder="organizer@example.com" required></div><button class="primary" type="submit">運営者を招待</button></form><p class="hint">招待相手は運営者アカウントへの登録が必要です。グループに参加すると、この大会の競技・記録を操作できます。</p><p class="error" id="group-error" role="alert"></p><ul class="group-members"><li><div><span class="group-member-name">${escapeHtml(currentGroup.owner?.name || '不明')}</span><span class="group-role">主催者</span><div class="group-member-detail">${escapeHtml(currentGroup.owner?.email || '')}</div></div></li>${members || '<li class="group-member-detail">共同運営者はまだいません。</li>'}</ul></section>`;
+      return `<section class="group-panel"><div class="group-panel-head"><div><h2>共同運営グループ</h2><p class="group-owner">主催者: ${escapeHtml(currentGroup.owner?.name || '不明')}　${escapeHtml(currentGroup.owner?.email || '')}</p></div><span class="group-role">${raceAccess.isAdmin ? '管理者' : '主催者'}</span></div><form class="group-invite-form" id="group-invite-form"><div class="field"><label for="collaborator-email">招待する運営者のメールアドレス</label><input id="collaborator-email" name="email" type="email" autocomplete="off" placeholder="organizer@example.com" required></div><button class="primary" type="submit">運営者を招待</button></form><p class="hint">招待相手は運営者アカウントへの登録が必要です。グループに参加すると、この大会の競技・記録を操作できます。</p><p class="error" id="group-error" role="alert"></p><ul class="group-members"><li><div><span class="group-member-name">${escapeHtml(currentGroup.owner?.name || '不明')}</span><span class="group-role">主催者</span><div class="group-member-detail">${escapeHtml(currentGroup.owner?.email || '')}</div></div></li>${members || '<li class="group-member-detail">共同運営者はまだいません。</li>'}</ul></section>`;
     }
 
     function bindGroupControls() {
@@ -1814,21 +2379,34 @@
       const event = currentEvent();
       const selectedId = event?.id || '';
       const selectedAthletes = event?.athletes || [];
-      const finishedCount = selectedAthletes.filter((athlete) => athlete.finishedAt).length;
+      const isFieldEvent = ['jump', 'throw'].includes(event?.discipline);
+      const isTeamEvent = ['relay', 'ekiden'].includes(event?.discipline);
+      const finishedCount = isFieldEvent
+        ? selectedAthletes.filter((athlete) => fieldBestMark(athlete) !== null).length
+        : selectedAthletes.filter((athlete) => athlete.finishedAt).length;
       const started = Boolean(event?.startedAt);
       const canManage = raceAccess.canManage;
       const currentEventIndex = race.events.findIndex((item) => item.id === event?.id);
-      const rankings = [...selectedAthletes].filter((athlete) => athlete.finishedAt)
-        .sort((left, right) => resultFor(event, left) - resultFor(event, right));
-      const placeByAthlete = new Map(rankings.map((athlete, index) => [athlete.id, index + 1]));
+      const rankings = isFieldEvent
+        ? [...selectedAthletes].filter((athlete) => fieldBestMark(athlete) !== null).sort((left, right) => compareFieldEntries(event, left, right))
+        : [...selectedAthletes].filter((athlete) => athlete.finishedAt).sort((left, right) => resultFor(event, left) - resultFor(event, right));
+      const placeByAthlete = eventPlaceMap(event, rankings);
+      const tableHeaders = isFieldEvent
+        ? '<th>順位</th><th>選手名</th><th>所属</th><th>学年</th><th>試技</th><th>最高記録</th>'
+        : `<th class="lane">ﾚｰﾝ</th><th>${isTeamEvent ? 'チーム名' : '選手名'}</th><th>所属</th><th>学年</th>${(event?.stages || []).map((stage) => `<th>${escapeHtml(stage)}</th>`).join('')}<th>記録</th><th>状況</th>${canManage ? '<th>操作</th>' : ''}`;
       const rows = selectedAthletes.map((athlete) => {
+        if (isFieldEvent) {
+          const bestMark = fieldBestMark(athlete);
+          return `<tr><td class="lane" data-label="順位">${bestMark === null ? '—' : `${placeByAthlete.get(athlete.id)}位`}</td><td data-label="選手名"><span class="athlete-name">${escapeHtml(athlete.name)}</span></td><td class="team" data-label="所属">${escapeHtml(athlete.team || '—')}</td><td data-label="学年">${escapeHtml(athlete.grade || '—')}</td><td data-label="試技">${escapeHtml(formatFieldAttempts(event, athlete))}</td><td data-label="最高記録"><span class="result-time">${bestMark === null ? '—' : `${bestMark.toFixed(2)}m`}</span></td></tr>`;
+        }
         const duration = resultFor(event, athlete);
         const canFinish = started && !athlete.finishedAt;
         return `<tr>
           <td class="lane" data-label="レーン"><span class="lane-number">${athlete.lane}</span></td>
-          <td data-label="選手名"><span class="athlete-name">${escapeHtml(athlete.name)}</span></td>
+          <td data-label="${isTeamEvent ? 'チーム名' : '選手名'}"><span class="athlete-name">${escapeHtml(athlete.name)}</span>${isTeamEvent && athlete.runners?.length ? `<div class="portal-meta">走者: ${athlete.runners.map((runner) => escapeHtml(runner)).join(' → ')}</div>` : ''}</td>
           <td class="team" data-label="所属">${escapeHtml(athlete.team || '—')}</td>
           <td data-label="学年">${escapeHtml(athlete.grade || '—')}</td>
+          ${(event?.stages || []).map((stage, index) => `<td data-label="${escapeHtml(stage)}">${athlete.splits?.[index] ? formatTime(athlete.splits[index]) : '—'}</td>`).join('')}
           <td data-label="記録"><span class="place">${athlete.finishedAt ? `${placeByAthlete.get(athlete.id)}着` : '—'}</span><span class="result-time">${duration === null ? '—' : formatTime(duration)}</span></td>
           <td data-label="状況"><span class="status ${athlete.finishedAt ? 'finished' : ''}">${athlete.finishedAt ? 'フィニッシュ' : started ? '競技中' : '未スタート'}</span></td>
           ${canManage ? `<td data-label="操作"><button class="record-button" data-finish="${athlete.id}" ${canFinish ? '' : 'disabled'}>${athlete.finishedAt ? '記録済み' : 'FINISH'}</button></td>` : ''}
@@ -1843,10 +2421,10 @@
           <div class="stats"><div class="stat"><strong>${race.events.length}</strong>競技</div><div class="stat"><strong>${event ? selectedAthletes.length : 0}</strong>出走</div><div class="stat"><strong>${finishedCount}</strong>記録</div></div>
         </section>
         ${renderGroupPanel()}
-        <section class="toolbar"><div class="toolbar-left"><div class="field"><label for="event-select">競技・組</label><select id="event-select" ${race.events.length ? '' : 'disabled'}>${race.events.length ? race.events.map((item) => `<option value="${item.id}" ${item.id === selectedId ? 'selected' : ''}>${escapeHtml(item.name)}${item.round ? `　${escapeHtml(item.round)}` : ''}${item.scheduledAt ? ` ・ ${new Date(item.scheduledAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}予定` : ''}</option>`).join('') : '<option>競技を登録してください</option>'}</select></div><span class="live-state" id="connection-state"><i class="live-dot"></i><span>接続中...</span></span></div>${canManage ? `<div class="toolbar-actions"><button class="primary" id="add-event">競技を追加</button>${event ? `<button class="secondary" id="edit-event">競技・選手を編集</button><button class="secondary" id="export-results">CSV出力</button><button class="secondary" id="move-event-up" ${currentEventIndex <= 0 ? 'disabled' : ''}>競技を上へ</button><button class="secondary" id="move-event-down" ${currentEventIndex >= race.events.length - 1 ? 'disabled' : ''}>競技を下へ</button>` : ''}</div>` : ''}</section>
-        ${event?.scheduledAt ? `<p class="event-schedule">予定開始：${new Date(event.scheduledAt).toLocaleString('ja-JP')}</p>` : ''}
-        ${event ? `<section aria-label="競技速報"><div class="table-wrap"><table><thead><tr><th class="lane">ﾚｰﾝ</th><th>選手名</th><th>所属</th><th>学年</th><th>記録</th><th>状況</th>${canManage ? '<th>操作</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>${canManage ? `<div class="start-bar"><div class="start-copy"><strong>${started ? event.status === 'complete' ? '全員フィニッシュ' : 'レース進行中' : 'スタート待機中'}</strong><span>${started ? `スタート時刻を記録済み　/　${finishedCount} of ${selectedAthletes.length} finish` : 'スタート地点でスタートを記録してください'}</span></div><button class="primary start-button" id="start-button" ${started ? 'disabled' : ''}>${started ? 'START RECORDED' : 'スタートを記録'}</button></div>` : ''}</section>` : `<div class="empty"><strong>競技がまだ登録されていません</strong>${canManage ? '「競技を追加」から最初の組と出走選手を登録してください。' : '大会運営者が競技を登録すると、ここに速報が表示されます。'}</div>`}
-        <div class="footnote"><span>時刻はサーバーと同期した端末時刻を使った速報値です。操作・通信環境により誤差が生じます。</span><span>${canManage ? '計時操作は大会運営者アカウントに限定されています。' : '共有URLは閲覧専用です。記録の変更は大会運営者のみ行えます。'}</span></div>`;
+        <section class="toolbar"><div class="toolbar-left"><div class="field"><label for="event-select">競技・組</label><select id="event-select" ${race.events.length ? '' : 'disabled'}>${race.events.length ? race.events.map((item) => `<option value="${item.id}" ${item.id === selectedId ? 'selected' : ''}>${escapeHtml(item.name)} ・ ${eventDisciplineLabel(item.discipline)}${item.round ? `　${escapeHtml(item.round)}` : ''}${item.scheduledAt ? ` ・ ${new Date(item.scheduledAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}予定` : ''}</option>`).join('') : '<option>競技を登録してください</option>'}</select></div><span class="live-state" id="connection-state"><i class="live-dot"></i><span>接続中...</span></span></div>${canManage ? `<div class="toolbar-actions"><button class="primary" id="add-event">競技を追加</button>${event ? `<button class="secondary" id="edit-event">競技・選手を編集</button><button class="secondary" id="export-results">CSV出力</button><button class="secondary" id="move-event-up" ${currentEventIndex <= 0 ? 'disabled' : ''}>競技を上へ</button><button class="secondary" id="move-event-down" ${currentEventIndex >= race.events.length - 1 ? 'disabled' : ''}>競技を下へ</button>` : ''}</div>` : ''}</section>
+        ${event?.scheduledAt ? `<p class="event-schedule">${eventDisciplineLabel(event.discipline)} ・ 予定開始：${new Date(event.scheduledAt).toLocaleString('ja-JP')}</p>` : ''}
+        ${event ? `<section aria-label="競技速報"><div class="table-wrap"><table><thead><tr>${tableHeaders}</tr></thead><tbody>${rows}</tbody></table></div>${canManage && !isFieldEvent ? `<div class="start-bar"><div class="start-copy"><strong>${started ? event.status === 'complete' ? '全員フィニッシュ' : 'レース進行中' : 'スタート待機中'}</strong><span>${started ? `スタート時刻を記録済み　/　${finishedCount} of ${selectedAthletes.length} finish` : 'スタート地点でスタートを記録してください'}</span></div><button class="primary start-button" id="start-button" ${started ? 'disabled' : ''}>${started ? 'START RECORDED' : 'スタートを記録'}</button></div>` : ''}</section>` : `<div class="empty"><strong>競技がまだ登録されていません</strong>${canManage ? '「競技を追加」から最初の組と出走選手を登録してください。' : '大会運営者が競技を登録すると、ここに速報が表示されます。'}</div>`}
+        <div class="footnote"><span>時刻はサーバーと同期した端末時刻を使った速報値です。操作・通信環境により誤差が生じます。</span><span>${canManage ? raceAccess.isAdmin ? '管理者は全大会を管理できます。共同者として参加するのは運営者に限られます。' : '計時操作は大会運営者アカウントに限定されています。' : '共有URLは閲覧専用です。記録の変更は大会運営者または管理者が行います。'}</span></div>`;
       animatePage(animate);
       bindGroupControls();
 
@@ -1952,27 +2530,79 @@
       document.querySelector('#athlete-name-options').innerHTML = rosterValues('name').map((item) => `<option value="${escapeHtml(item)}">`).join('');
       document.querySelector('#athlete-team-options').innerHTML = rosterValues('team').map((item) => `<option value="${escapeHtml(item)}">`).join('');
       container.innerHTML = allAthletes.map((athlete) => athleteRowMarkup(athlete, withTimes, startedAt)).join('');
+      updateEventDisciplineUI();
     }
 
     function athleteRowMarkup(athlete = {}, withTimes = false, startedAt = null) {
       const elapsed = athlete.finishedAt && startedAt
         ? ((athlete.finishedAt - startedAt) / 1000).toFixed(2)
         : '';
+      const vertical = ['high_jump', 'pole_vault'].includes(document.querySelector('#event-field-kind').value);
+      const attempts = (athlete.attempts || []).map((attempt) => vertical
+        ? `${attempt.height}${attempt.status === 'foul' ? 'X' : attempt.status === 'pass' ? '-' : ''}`
+        : attempt.status === 'foul' ? 'X' : attempt.status === 'pass' ? '-' : attempt.value).join(', ');
+      const runners = (athlete.runners || []).join(', ');
+      const splits = (athlete.splits || []).map(formatSplitDuration).join(', ');
       return `<div class="athlete-edit-row">
           <input type="hidden" name="athleteId" value="${escapeHtml(athlete.id || '')}">
-          <div class="field"><label>選手名</label><input name="athleteName" list="athlete-name-options" value="${escapeHtml(athlete.name || '')}" required maxlength="50"></div>
+          <div class="field"><label data-event-athlete-label>${['relay', 'ekiden'].includes(editingDiscipline) ? 'チーム名' : '選手名'}</label><input name="athleteName" list="athlete-name-options" value="${escapeHtml(athlete.name || '')}" required maxlength="50"></div>
           <div class="field"><label>所属</label><input name="athleteTeam" list="athlete-team-options" value="${escapeHtml(athlete.team || '')}" maxlength="50"></div>
           <div class="field"><label>学年</label><input name="athleteGrade" list="athlete-grade-options" value="${escapeHtml(athlete.grade || '')}" maxlength="30"></div>
-          ${withTimes ? `<div class="field finish-edit"><label>記録（秒・空欄で未記録）</label><input name="athleteFinish" type="number" min="0" step="0.01" value="${elapsed}"></div>` : ''}
+          <div class="field" data-row-runners ${['relay', 'ekiden'].includes(editingDiscipline) ? '' : 'hidden'}><label>区間走者（カンマ区切り）</label><input name="athleteRunners" value="${escapeHtml(runners)}" placeholder="第1走者, 第2走者"></div>
+          <div class="field" data-row-splits ${['relay', 'ekiden', 'road'].includes(editingDiscipline) ? '' : 'hidden'}><label>累積通過タイム（分:秒、カンマ区切り）</label><input name="athleteSplits" value="${escapeHtml(splits)}" placeholder="20:34.50, 42:18.20"></div>
+          <div class="field" data-row-attempts ${['jump', 'throw'].includes(editingDiscipline) ? '' : 'hidden'}><label id="event-attempts-label">試技記録（m、X=無効、-=パス）</label><input name="athleteAttempts" value="${escapeHtml(attempts)}" placeholder="6.42, X, 6.51, -"></div>
+          ${withTimes ? `<div class="field finish-edit" ${['jump', 'throw'].includes(editingDiscipline) ? 'hidden' : ''}><label>記録（秒・空欄で未記録）</label><input name="athleteFinish" type="number" min="0" step="0.01" value="${elapsed}"></div>` : ''}
           <button class="danger remove-athlete" type="button" aria-label="選手を削除">削除</button>
         </div>`;
+    }
+
+    function formatSplitDuration(milliseconds) {
+      const totalSeconds = milliseconds / 1000;
+      const minutes = Math.floor(totalSeconds / 60);
+      return `${minutes}:${(totalSeconds - minutes * 60).toFixed(2).padStart(5, '0')}`;
+    }
+
+    function updateEventDisciplineUI() {
+      const fieldEvent = ['jump', 'throw'].includes(editingDiscipline);
+      const stagedEvent = ['relay', 'ekiden', 'road'].includes(editingDiscipline);
+      const teamEvent = ['relay', 'ekiden'].includes(editingDiscipline);
+      document.querySelector('#event-field-kind-wrap').hidden = !fieldEvent;
+      document.querySelector('#event-stages-wrap').hidden = !stagedEvent;
+      document.querySelector('#event-stages').required = stagedEvent;
+      document.querySelector('#event-started-at-wrap').hidden = fieldEvent;
+      if (fieldEvent) {
+        const select = document.querySelector('#event-field-kind');
+        const options = editingDiscipline === 'jump'
+          ? [['long_jump', '走幅跳'], ['triple_jump', '三段跳'], ['high_jump', '走高跳'], ['pole_vault', '棒高跳']]
+          : [['shot_put', '砲丸投'], ['discus', '円盤投'], ['hammer', 'ハンマー投'], ['javelin', 'やり投']];
+        const selected = options.some(([value]) => value === select.value) ? select.value : options[0][0];
+        select.innerHTML = options.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+        select.value = selected;
+        const vertical = ['high_jump', 'pole_vault'].includes(selected);
+        const attemptsLabel = document.querySelector('#event-attempts-label');
+        const attemptsInput = document.querySelector('#athlete-edit-list [name="athleteAttempts"]');
+        if (attemptsLabel) attemptsLabel.textContent = vertical ? 'バー高（m、成功=1.70、失敗=1.75X、パス=1.80-）' : '試技記録（m、X=無効、-=パス）';
+        if (attemptsInput) attemptsInput.placeholder = vertical ? '1.70, 1.75X, 1.80-' : '6.42, X, 6.51, -';
+      }
+      document.querySelectorAll('#athlete-edit-list .athlete-edit-row').forEach((row) => {
+        row.querySelector('[data-event-athlete-label]').textContent = teamEvent ? 'チーム名' : '選手名';
+        row.querySelector('[data-row-runners]').hidden = !teamEvent;
+        row.querySelector('[data-row-splits]').hidden = !stagedEvent;
+        row.querySelector('[data-row-attempts]').hidden = !fieldEvent;
+        const finishEdit = row.querySelector('.finish-edit');
+        if (finishEdit) finishEdit.hidden = fieldEvent;
+      });
     }
 
     function openNewEventEditor() {
       editingEventId = null;
       const form = document.querySelector('#event-form');
       form.reset();
+      editingDiscipline = 'track';
+      form.elements.discipline.value = editingDiscipline;
       form.elements.startedAt.value = '';
+      form.elements.stages.value = '';
+      updateEventDisciplineUI();
       document.querySelector('#event-form h2').textContent = '競技を追加';
       document.querySelector('#save-event-button').textContent = '競技を登録';
       document.querySelector('#event-error').textContent = '';
@@ -1985,13 +2615,51 @@
       const form = document.querySelector('#event-form');
       form.elements.name.value = event.name;
       form.elements.round.value = event.round || '';
+      editingDiscipline = event.discipline || 'track';
+      form.elements.discipline.value = editingDiscipline;
+      form.elements.fieldKind.value = event.fieldKind || (editingDiscipline === 'throw' ? 'shot_put' : 'long_jump');
+      form.elements.stages.value = (event.stages || []).join('\n');
       form.elements.scheduledAt.value = toLocalDateTime(event.scheduledAt);
       form.elements.startedAt.value = toLocalDateTime(event.startedAt);
+      updateEventDisciplineUI();
       document.querySelector('#event-form h2').textContent = '競技・選手・記録を編集';
       document.querySelector('#save-event-button').textContent = '変更を保存';
       document.querySelector('#event-error').textContent = '';
       renderAthleteRows(event.athletes, true, event.startedAt);
       eventDialog.showModal();
+    }
+
+    function parseFieldAttempts(value, fieldKind) {
+      const vertical = ['high_jump', 'pole_vault'].includes(fieldKind);
+      return String(value || '').split(/[\n,]/).map((part) => part.trim()).filter(Boolean).map((part) => {
+        if (vertical) {
+          const match = part.match(/^(\d+(?:\.\d+)?)(X|-)?$/i);
+          if (!match) return { status: 'valid', value: Number.NaN, height: Number.NaN };
+          const height = Number(match[1]);
+          return match[2] === 'X' || match[2] === 'x'
+            ? { status: 'foul', value: null, height }
+            : match[2] === '-'
+              ? { status: 'pass', value: null, height }
+              : { status: 'valid', value: height, height };
+        }
+        if (/^(x|foul)$/i.test(part)) return { status: 'foul', value: null };
+        if (/^(-|p|pass)$/i.test(part)) return { status: 'pass', value: null };
+        return { status: 'valid', value: Number(part) };
+      });
+    }
+
+    function parseSplitTimes(value) {
+      return String(value || '').split(/[\n,]/).map((part) => part.trim()).filter(Boolean).map((part) => {
+        const timeMatch = part.match(/^(\d+):(\d{1,2})(?:\.(\d{1,2}))?$/);
+        if (timeMatch) {
+          const minutes = Number(timeMatch[1]);
+          const seconds = Number(timeMatch[2]);
+          const fraction = Number(`0.${timeMatch[3] || '0'}`);
+          return seconds < 60 ? Math.round((minutes * 60 + seconds + fraction) * 1000) : Number.NaN;
+        }
+        const seconds = Number(part);
+        return Number.isFinite(seconds) ? Math.round(seconds * 1000) : Number.NaN;
+      });
     }
 
     async function addEvent(event) {
@@ -2003,16 +2671,22 @@
       const scheduledAt = event.currentTarget.elements.scheduledAt.value
         ? new Date(event.currentTarget.elements.scheduledAt.value).getTime()
         : null;
+      const discipline = String(form.get('discipline') || 'track');
+      const fieldKind = String(form.get('fieldKind') || '');
+      const stages = String(form.get('stages') || '').split(/\r?\n/).map((stage) => stage.trim()).filter(Boolean);
       const athletes = [...document.querySelectorAll('#athlete-edit-list .athlete-edit-row')]
         .map((row) => {
           const finishInput = row.querySelector('[name="athleteFinish"]');
-          const elapsed = finishInput?.value === '' ? null : Number(finishInput?.value);
+          const elapsed = finishInput && finishInput.value !== '' ? Number(finishInput.value) : null;
           return {
             id: row.querySelector('[name="athleteId"]').value || undefined,
             name: row.querySelector('[name="athleteName"]').value.trim(),
             team: row.querySelector('[name="athleteTeam"]').value.trim(),
             grade: row.querySelector('[name="athleteGrade"]').value.trim(),
-            finishedAt: elapsed === null ? null : startedAt + elapsed * 1000,
+            finishedAt: elapsed === null || startedAt === null ? null : startedAt + elapsed * 1000,
+            runners: (row.querySelector('[name="athleteRunners"]')?.value || '').split(/[\n,]/).map((runner) => runner.trim()).filter(Boolean),
+            splits: parseSplitTimes(row.querySelector('[name="athleteSplits"]')?.value),
+            attempts: parseFieldAttempts(row.querySelector('[name="athleteAttempts"]')?.value, fieldKind),
           };
         })
         .filter((athlete) => athlete.name);
@@ -2029,6 +2703,9 @@
             body: JSON.stringify({
               name: form.get('name'),
               round: form.get('round'),
+              discipline,
+              fieldKind,
+              stages,
               startedAt,
               scheduledAt,
               athletes,
@@ -2039,7 +2716,7 @@
         } else {
           const result = await request(`/api/races/${encodeURIComponent(race.id)}/events`, {
             method: 'POST',
-            body: JSON.stringify({ name: form.get('name'), round: form.get('round'), scheduledAt, athletes }),
+            body: JSON.stringify({ name: form.get('name'), round: form.get('round'), discipline, fieldKind, stages, scheduledAt, athletes }),
           });
           race = result.race;
           selectedEventId = result.event.id;
@@ -2072,16 +2749,20 @@
 
     function exportRaceCsv() {
       const quote = (value) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-      const rows = [['大会', '開催日', '会場', '競技', '組', '予定開始', 'レーン', '選手', '所属', '学年', '記録秒', '着順', '状態']];
+      const rows = [['大会区分', '大会', '開催日', '会場', '競技形式', '競技', '組', '予定開始', 'レーン', '選手・チーム', '所属', '学年', '走者', '区間・通過タイム', '試技', '最高記録m', '記録秒', '着順', '状態']];
       for (const event of race.events) {
-        const ranked = event.athletes.filter((athlete) => athlete.finishedAt)
-          .sort((left, right) => left.finishedAt - right.finishedAt);
-        const placeById = new Map(ranked.map((athlete, index) => [athlete.id, index + 1]));
+        const isFieldEvent = ['jump', 'throw'].includes(event.discipline);
+        const ranked = isFieldEvent
+          ? event.athletes.filter((athlete) => fieldBestMark(athlete) !== null).sort((left, right) => compareFieldEntries(event, left, right))
+          : event.athletes.filter((athlete) => athlete.finishedAt).sort((left, right) => left.finishedAt - right.finishedAt);
+        const placeById = eventPlaceMap(event, ranked);
         for (const athlete of event.athletes) {
           rows.push([
+            race.type === 'official' ? '公式' : race.type === 'practice' ? '校内練習' : 'ローカル',
             race.title,
             race.date,
             race.venue,
+            eventDisciplineLabel(event.discipline),
             event.name,
             event.round,
             event.scheduledAt ? new Date(event.scheduledAt).toLocaleString('ja-JP') : '',
@@ -2089,9 +2770,14 @@
             athlete.name,
             athlete.team,
             athlete.grade,
+            (athlete.runners || []).join(' / '),
+            (athlete.splits || []).map(formatSplitDuration).join(' / '),
+            formatFieldAttempts(event, athlete),
+            fieldBestMark(athlete) ?? '',
             athlete.finishedAt && event.startedAt ? ((athlete.finishedAt - event.startedAt) / 1000).toFixed(2) : '',
             placeById.get(athlete.id) || '',
-            athlete.finishedAt ? 'フィニッシュ' : event.startedAt ? '競技中' : '未スタート',
+            isFieldEvent ? fieldBestMark(athlete) === null ? '記録なし' : '記録あり'
+              : athlete.finishedAt ? 'フィニッシュ' : event.startedAt ? '競技中' : '未スタート',
           ]);
         }
       }
@@ -2138,8 +2824,8 @@
         const { team } = await request(`/api/teams/${encodeURIComponent(id)}`);
         if (currentRouteToken !== routeToken) return;
         app.innerHTML = `
-          <section class="team-public-heading"><div class="eyebrow">チームページ</div><h1>${escapeHtml(team.name)}</h1>${team.shortName ? `<span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}<div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}</div>${team.description ? `<p>${formatTeamText(team.description)}</p>` : ''}<a class="secondary" href="${pageUrl('/')}">速報トップへ</a></section>
-          <section class="admin-table"><h2>選手・マネージャー</h2>${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h3>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h3><div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴・大会結果</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div></article>`).join('')}</div>` : '<div class="empty">公開中のプロフィールはありません。</div>'}</section>
+          <section class="team-public-heading"><div class="eyebrow">チームページ</div><h1>${escapeHtml(team.name)}</h1>${team.shortName ? `<span class="status-label">略称 ${escapeHtml(team.shortName)}</span>` : ''}<div class="team-facts">${team.region ? `<span class="team-fact">地域: ${escapeHtml(team.region)}</span>` : ''}${team.affiliation ? `<span class="team-fact">所属: ${escapeHtml(team.affiliation)}</span>` : ''}${team.affiliationCode ? `<span class="team-fact">所属コード: ${escapeHtml(team.affiliationCode)}</span>` : ''}</div>${team.description ? `<p>${formatTeamText(team.description)}</p>` : ''}<a class="secondary" href="${pageUrl('/')}">速報トップへ</a></section>
+          <section class="admin-table"><h2>選手・マネージャー</h2>${team.members.length ? `<div class="portal-list">${team.members.map((member) => `<article class="team-member-card">${profileAvatarMarkup(member)}<div class="team-member-details"><h3>${escapeHtml(member.name)} <span class="status-label">${member.memberType === 'manager' ? 'マネージャー' : '選手'}</span></h3>${member.nameKana ? `<div class="team-member-kana">${escapeHtml(member.nameKana)}</div>` : ''}<div class="team-facts">${member.gradeCategory ? `<span class="team-fact">${escapeHtml(member.gradeCategory)}</span>` : ''}${member.events?.map((specialty) => `<span class="team-fact">専門: ${escapeHtml(specialty)}</span>`).join('') || ''}</div>${member.bio ? `<p>${formatTeamText(member.bio)}</p>` : ''}${member.personalBests ? `<p><strong>自己ベスト</strong><br>${formatTeamText(member.personalBests)}</p>` : ''}${member.competitionHistory ? `<p><strong>試合歴・大会結果</strong><br>${formatTeamText(member.competitionHistory)}</p>` : ''}</div></article>`).join('')}</div>` : '<div class="empty">公開中のプロフィールはありません。</div>'}</section>
           <p class="hint">プロフィールの掲載は本人（未成年者は保護者）の同意に基づいています。</p>`;
         animatePage(animate);
       } catch (failure) {
@@ -2207,6 +2893,7 @@
 
     document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => eventDialog.close()));
     document.querySelector('#team-form').addEventListener('submit', submitTeam);
+    document.querySelector('#team-member-type').addEventListener('change', updateTeamMemberRequirements);
     document.querySelector('#team-member-form').addEventListener('submit', submitTeamMember);
     document.querySelector('#add-team-member-specialty').addEventListener('click', addSpecialty);
     document.querySelector('#team-member-specialty').addEventListener('keydown', (event) => {
@@ -2217,6 +2904,10 @@
     });
     document.querySelector('[data-close-team-dialog]').addEventListener('click', () => teamDialog.close());
     document.querySelector('[data-close-team-member-dialog]').addEventListener('click', () => teamMemberDialog.close());
+    document.querySelector('#event-discipline').addEventListener('change', (event) => {
+      editingDiscipline = event.currentTarget.value;
+      updateEventDisciplineUI();
+    });
     document.querySelector('#event-form').addEventListener('submit', addEvent);
     document.querySelector('#append-athlete-row').addEventListener('click', () => {
       document.querySelector('#athlete-edit-list').insertAdjacentHTML('beforeend', athleteRowMarkup());

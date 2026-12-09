@@ -199,9 +199,16 @@ test('organizers can request help and change a temporary password, while admins 
   }, temporarySession);
   const race = await json(raceResponse);
   assert.equal(raceResponse.status, 201);
+  assert.equal(race.type, 'local');
   const publicSnapshot = await json(await request(`/api/races/${race.id}/snapshot`));
   assert.equal(publicSnapshot.race.id, race.id);
-  assert.deepEqual(publicSnapshot.access, { canManage: false, isOwner: false, isCollaborator: false });
+  assert.deepEqual(publicSnapshot.access, {
+    canManage: false,
+    isOwner: false,
+    isCollaborator: false,
+    isAdmin: false,
+    canManageGroup: false,
+  });
   assert.equal(publicSnapshot.group, null);
   const addEvent = await request(`/api/races/${race.id}/events`, {
     name: '男子100m',
@@ -212,6 +219,38 @@ test('organizers can request help and change a temporary password, while admins 
   const firstEvent = (await json(addEvent)).event;
   assert.equal(firstEvent.athletes[0].grade, '中2');
   assert.equal(firstEvent.scheduledAt, 1763020000000);
+  const adminRaces = await request('/api/races', undefined, adminSession);
+  assert.equal(adminRaces.status, 200);
+  assert.equal((await json(adminRaces)).some((item) => item.id === race.id), true);
+  const adminSnapshot = await json(await request(`/api/races/${race.id}/snapshot`, undefined, adminSession));
+  assert.deepEqual(adminSnapshot.access, {
+    canManage: true,
+    isOwner: false,
+    isCollaborator: false,
+    isAdmin: true,
+    canManageGroup: true,
+  });
+  const adminEvent = await request(`/api/races/${race.id}/events`, {
+    name: '管理者追加競技',
+    athletes: [{ name: '管理者登録選手' }],
+  }, adminSession);
+  assert.equal(adminEvent.status, 201);
+  const adminEventId = (await json(adminEvent)).event.id;
+  assert.equal((await request(`/api/races/${race.id}/group`, {}, adminSession)).status, 201);
+  assert.equal((await request(`/api/races/${race.id}/group/members`, {
+    email: 'admin@example.com',
+  }, adminSession)).status, 404);
+  const secondOrganizer = await request('/api/auth/register', {
+    name: '共同運営者',
+    email: 'collaborator@example.com',
+    password: 'collaborator-password-123',
+  });
+  assert.equal(secondOrganizer.status, 201);
+  const invitedOrganizer = await request(`/api/races/${race.id}/group/members`, {
+    email: 'collaborator@example.com',
+  }, adminSession);
+  assert.equal(invitedOrganizer.status, 201);
+  assert.equal((await json(invitedOrganizer)).group.members[0].email, 'collaborator@example.com');
   assert.equal((await request(`/api/races/${race.id}/events/${firstEvent.id}`, {
     name: '記録を修正',
     round: '決勝',
@@ -256,10 +295,10 @@ test('organizers can request help and change a temporary password, while admins 
   }, temporarySession);
   const secondEvent = (await json(addSecondEvent)).event;
   const reordered = await request(`/api/races/${race.id}/events/order`, {
-    eventIds: [secondEvent.id, firstEvent.id],
+    eventIds: [secondEvent.id, firstEvent.id, adminEventId],
   }, temporarySession, 'PATCH');
   assert.equal(reordered.status, 200);
-  assert.deepEqual((await json(reordered)).race.events.map((item) => item.id), [secondEvent.id, firstEvent.id]);
+  assert.deepEqual((await json(reordered)).race.events.map((item) => item.id), [secondEvent.id, firstEvent.id, adminEventId]);
   assert.equal(state.auditLog.length, 2);
   const publicRaceAfterUpdate = await json(await request(`/api/races/${race.id}`));
   assert.equal(publicRaceAfterUpdate.id, race.id);
@@ -298,6 +337,128 @@ test('organizers can request help and change a temporary password, while admins 
   const closedTicket = await request(`/api/admin/support/${ticket.id}`, { status: 'closed' }, adminSession, 'PATCH');
   assert.equal(closedTicket.status, 200);
   assert.equal((await json(await request('/api/organizer/portal', undefined, temporarySession))).supportTickets[0].status, 'closed');
+
+  const applicationDetails = {
+    title: '公式申請テスト大会',
+    date: '2027-05-01',
+    venue: '中央競技場',
+    reason: '地区連盟主催の公式競技会として開催するため申請します。',
+    acceptedCriteria: true,
+  };
+  assert.equal((await request('/api/organizer/race-applications', applicationDetails, temporarySession)).status, 409);
+  const criteria = '公認団体が主催し、競技規則と計時記録を確認できる大会を公式大会として審査します。';
+  assert.equal((await request('/api/admin/official-meet-policy', { criteria }, adminSession, 'PATCH')).status, 200);
+  assert.equal((await request('/api/organizer/race-applications', {
+    ...applicationDetails,
+    acceptedCriteria: false,
+  }, temporarySession)).status, 400);
+  const applicationResponse = await request('/api/organizer/race-applications', applicationDetails, temporarySession);
+  const application = (await json(applicationResponse)).application;
+  assert.equal(applicationResponse.status, 201);
+  assert.equal(application.criteriaAtSubmission, criteria);
+  const applicationSummary = await json(await request('/api/admin/summary', undefined, adminSession));
+  assert.equal(applicationSummary.raceApplications[0].id, application.id);
+  const approvalResponse = await request(`/api/admin/race-applications/${application.id}`, {
+    status: 'approved',
+  }, adminSession, 'PATCH');
+  assert.equal(approvalResponse.status, 200);
+  const approval = await json(approvalResponse);
+  const approvedRace = state.races[approval.application.raceId];
+  assert.equal(approvedRace.type, 'official');
+  assert.equal(approvedRace.ownerId, organizerId);
+  assert.equal((await request(`/api/admin/race-applications/${application.id}`, {
+    status: 'approved',
+  }, adminSession, 'PATCH')).status, 409);
+  const practiceRaceResponse = await request('/api/races', {
+    title: '校内トライアル',
+    type: 'practice',
+  }, temporarySession);
+  assert.equal(practiceRaceResponse.status, 201);
+  assert.equal((await json(practiceRaceResponse)).type, 'practice');
+
+  const calendarItemResponse = await request('/api/calendar', {
+    title: '地区記録会の準備',
+    label: '大会準備',
+    description: '会場担当者と打ち合わせ',
+    startsAt: 1800000000000,
+    endsAt: 1800003600000,
+    color: '#347c73',
+  }, temporarySession);
+  const calendarItem = (await json(calendarItemResponse)).item;
+  assert.equal(calendarItemResponse.status, 201);
+  assert.equal(calendarItem.ownerId, organizerId);
+  assert.equal((await json(await request('/api/calendar', undefined, secondOrganizer.headers.get('x-sokuho-session')))).length, 0);
+  const adminCalendar = await json(await request('/api/calendar', undefined, adminSession));
+  assert.equal(adminCalendar[0].owner.email, 'organizer@example.com');
+  assert.equal((await request(`/api/calendar/${calendarItem.id}`, {
+    title: '第三者の編集',
+    label: '別件',
+    description: '',
+    startsAt: calendarItem.startsAt,
+    endsAt: calendarItem.endsAt,
+    color: '#347c73',
+  }, secondOrganizer.headers.get('x-sokuho-session'), 'PATCH')).status, 403);
+  assert.equal((await request(`/api/calendar/${calendarItem.id}`, {
+    title: '管理者が更新',
+    label: calendarItem.label,
+    description: calendarItem.description,
+    startsAt: calendarItem.startsAt,
+    endsAt: calendarItem.endsAt,
+    color: calendarItem.color,
+  }, adminSession, 'PATCH')).status, 200);
+  assert.equal((await request(`/api/calendar/${calendarItem.id}`, undefined, adminSession, 'DELETE')).status, 200);
+
+  const fieldEventResponse = await request(`/api/races/${race.id}/events`, {
+    name: '男子走幅跳',
+    discipline: 'jump',
+    fieldKind: 'long_jump',
+    athletes: [{
+      name: '跳躍選手',
+      attempts: [
+        { status: 'valid', value: 6.42 },
+        { status: 'foul', value: null },
+        { status: 'pass', value: null },
+      ],
+    }],
+  }, temporarySession);
+  const fieldEvent = (await json(fieldEventResponse)).event;
+  assert.equal(fieldEventResponse.status, 201);
+  assert.equal(fieldEvent.discipline, 'jump');
+  assert.equal(fieldEvent.athletes[0].attempts[1].status, 'foul');
+  const highJumpEvent = await request(`/api/races/${race.id}/events`, {
+    name: '女子走高跳',
+    discipline: 'jump',
+    fieldKind: 'high_jump',
+    athletes: [{ name: '跳躍選手', attempts: Array.from({ length: 8 }, () => ({ status: 'valid', value: 1.5, height: 1.5 })) }],
+  }, temporarySession);
+  assert.equal(highJumpEvent.status, 201);
+  assert.equal((await request(`/api/races/${race.id}/start`, {
+    eventId: fieldEvent.id,
+    clientTime: 1000,
+  }, temporarySession)).status, 400);
+  assert.equal((await request(`/api/races/${race.id}/events`, {
+    name: '試技超過',
+    discipline: 'throw',
+    fieldKind: 'javelin',
+    athletes: [{ name: '投擲選手', attempts: Array.from({ length: 7 }, () => ({ status: 'valid', value: 50 })) }],
+  }, temporarySession)).status, 400);
+
+  const ekidenEventResponse = await request(`/api/races/${race.id}/events`, {
+    name: '大学駅伝',
+    discipline: 'ekiden',
+    stages: ['1区 10km', '2区 8km'],
+    athletes: [{ name: '青葉大学', runners: ['第1走者', '第2走者'], splits: [1800000, 3300000] }],
+  }, temporarySession);
+  const ekidenEvent = (await json(ekidenEventResponse)).event;
+  assert.equal(ekidenEventResponse.status, 201);
+  assert.deepEqual(ekidenEvent.stages, ['1区 10km', '2区 8km']);
+  assert.deepEqual(ekidenEvent.athletes[0].splits, [1800000, 3300000]);
+  assert.equal((await request(`/api/races/${race.id}/events`, {
+    name: '区間数不一致',
+    discipline: 'ekiden',
+    stages: ['1区', '2区'],
+    athletes: [{ name: '青葉大学', runners: ['第1走者'], splits: [] }],
+  }, temporarySession)).status, 400);
 });
 
 test('admins can manage UN-member country venues and review organizer venue requests', async () => {
@@ -553,6 +714,7 @@ test('admins can manage admin and organizer accounts with protected primary acce
 
   const createOrganizerResponse = await request('/api/admin/organizers', {
     name: '運営者2',
+    affiliation: '北関東陸上連盟',
     email: 'organizer2@example.com',
   }, adminSession);
   const { organizer, temporaryPassword: organizerTemporaryPassword } = await json(createOrganizerResponse);
@@ -566,9 +728,12 @@ test('admins can manage admin and organizer accounts with protected primary acce
   assert.equal((await json(organizerLogin)).user.mustChangePassword, true);
   const organizerEditResponse = await request(`/api/admin/organizers/${organizer.id}`, {
     name: '運営者2更新',
+    affiliation: '関東陸上連盟',
     email: 'organizer2-updated@example.com',
   }, adminSession, 'PATCH');
   assert.equal(organizerEditResponse.status, 200);
+  assert.equal((await json(organizerEditResponse)).organizer.affiliation, '関東陸上連盟');
+  assert.equal((await json(await request('/api/admin/summary', undefined, adminSession))).organizers[0].affiliation, '関東陸上連盟');
   assert.equal((await json(await request('/api/auth/me', undefined, organizerSession))).user, null);
   assert.equal((await request(`/api/admin/organizers/${organizer.id}`, undefined, adminSession, 'DELETE')).status, 200);
 });
@@ -633,6 +798,20 @@ test('subadmins can use their assigned tools but cannot manage administrators or
   assert.equal((await request('/api/auth/password/change', {
     password: 'subadmin-password-12345',
   }, subadminSession)).status, 200);
+
+  const organizerRegistration = await request('/api/auth/register', {
+    name: '大会主催者',
+    email: 'race-owner@example.com',
+    password: 'race-owner-password-123',
+  });
+  const organizerSession = organizerRegistration.headers.get('x-sokuho-session');
+  const createdRaceResponse = await request('/api/races', { title: '管理境界テスト' }, organizerSession);
+  const createdRace = await json(createdRaceResponse);
+  assert.equal(createdRaceResponse.status, 201);
+  assert.deepEqual(await json(await request('/api/races', undefined, subadminSession)), []);
+  const subadminSnapshot = await json(await request(`/api/races/${createdRace.id}/snapshot`, undefined, subadminSession));
+  assert.equal(subadminSnapshot.access.canManage, false);
+  assert.equal(subadminSnapshot.access.canManageGroup, false);
 
   const summaryResponse = await request('/api/admin/summary', undefined, subadminSession);
   const summary = await json(summaryResponse);
@@ -733,9 +912,22 @@ test('maintenance blocks organizer APIs while preserving public race access and 
   const publicRace = await json(await request(`/api/races/${race.id}`));
   assert.equal(publicRace.id, race.id);
   const publicSnapshot = await json(await request(`/api/races/${race.id}/snapshot`, undefined, organizerSession));
-  assert.deepEqual(publicSnapshot.access, { canManage: false, isOwner: true, isCollaborator: false });
+  assert.deepEqual(publicSnapshot.access, {
+    canManage: false,
+    isOwner: true,
+    isCollaborator: false,
+    isAdmin: false,
+    canManageGroup: true,
+  });
   assert.equal(publicSnapshot.group, null);
   assert.equal((await request('/api/admin/summary', undefined, adminSession)).status, 200);
+  const adminSnapshot = await json(await request(`/api/races/${race.id}/snapshot`, undefined, adminSession));
+  assert.equal(adminSnapshot.access.canManage, true);
+  const adminEventDuringMaintenance = await request(`/api/races/${race.id}/events`, {
+    name: '管理者からの更新',
+    athletes: [{ name: '確認選手' }],
+  }, adminSession);
+  assert.equal(adminEventDuringMaintenance.status, 201);
 
   const disable = await request('/api/admin/maintenance', { enabled: false, message: '作業中です' }, adminSession);
   assert.equal(disable.status, 200);
@@ -798,17 +990,35 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   const ownerSession = ownerRegistration.headers.get('x-sokuho-session');
   const otherSession = otherRegistration.headers.get('x-sokuho-session');
 
+  const affiliationCodeResponse = await request('/api/admin/affiliation-codes', {
+    code: 'TOKYO-HS',
+    name: '東京都高等学校体育連盟',
+  }, adminSession);
+  assert.equal(affiliationCodeResponse.status, 201);
+  const affiliationCode = (await json(affiliationCodeResponse)).affiliationCode;
+  assert.equal((await request('/api/admin/affiliation-codes', {
+    code: 'TOKYO-HS',
+    name: '重複コード',
+  }, adminSession)).status, 409);
+  assert.equal((await request('/api/admin/affiliation-codes', {
+    code: 'NOPE',
+    name: '運営者による登録',
+  }, ownerSession)).status, 403);
+
   const createdTeam = await request('/api/organizer/teams', {
     name: '東京都立○○高等学校 陸上競技部',
     shortName: '○○高校',
     region: '東京都・東京都立○○高等学校',
+    affiliationCodeId: affiliationCode.id,
     description: 'チーム紹介',
   }, ownerSession);
   assert.equal(createdTeam.status, 201);
   const team = (await json(createdTeam)).team;
   assert.equal(team.shortName, '○○高校');
   assert.equal(team.region, '東京都');
-  assert.equal(team.affiliation, '東京都立○○高等学校');
+  assert.equal(team.affiliation, '東京都高等学校体育連盟');
+  assert.equal(team.affiliationCode, 'TOKYO-HS');
+  assert.equal((await request(`/api/admin/affiliation-codes/${affiliationCode.id}`, undefined, adminSession, 'DELETE')).status, 409);
 
   const missingConsent = await request(`/api/organizer/teams/${team.id}/members`, {
     name: '未同意の選手',
@@ -817,8 +1027,17 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   }, ownerSession);
   assert.equal(missingConsent.status, 400);
 
+  const missingRosterFields = await request(`/api/organizer/teams/${team.id}/members`, {
+    name: 'フリガナなし',
+    memberType: 'athlete',
+    gradeCategory: '高校2年',
+    consentConfirmed: true,
+  }, ownerSession);
+  assert.equal(missingRosterFields.status, 400);
+
   const createdMember = await request(`/api/organizer/teams/${team.id}/members`, {
     name: '選手',
+    nameKana: 'せんしゅ',
     memberType: 'athlete',
     gradeCategory: '高校2年',
     events: ['100m'],
@@ -831,6 +1050,7 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
 
   const validMemberResponse = await request(`/api/organizer/teams/${team.id}/members`, {
     name: '選手',
+    nameKana: 'せんしゅ',
     memberType: 'athlete',
     gradeCategory: '高校2年',
     events: ['100m'],
@@ -841,12 +1061,15 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   }, ownerSession);
   assert.equal(validMemberResponse.status, 201);
   const member = (await json(validMemberResponse)).member;
+  assert.equal(member.nameKana, 'せんしゅ');
   assert.match(member.photoUrl, /^https:\/\/photos\.example\.test\//);
   assert.equal(uploadedPhotos.size, 1);
 
   assert.equal((await request(`/api/organizer/teams/${team.id}/members/${member.id}`, {
     name: '別の人',
+    nameKana: 'べつのひと',
     memberType: 'athlete',
+    gradeCategory: '高校2年',
     consentConfirmed: true,
   }, otherSession, 'PATCH')).status, 403);
   const publicTeamResponse = await request(`/api/teams/${team.id}`);
@@ -855,9 +1078,10 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   assert.equal(publicTeam.name, '東京都立○○高等学校 陸上競技部');
   assert.equal(publicTeam.shortName, '○○高校');
   assert.equal(publicTeam.region, '東京都');
-  assert.equal(publicTeam.affiliation, '東京都立○○高等学校');
+  assert.equal(publicTeam.affiliation, '東京都高等学校体育連盟');
   const publicMember = publicTeam.members[0];
   assert.equal(publicMember.name, '選手');
+  assert.equal(publicMember.nameKana, 'せんしゅ');
   assert.equal(publicMember.photoUrl, member.photoUrl);
   assert.equal('consentConfirmed' in publicMember, false);
 
@@ -866,6 +1090,7 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
     shortName: '○○陸上部',
     region: '東京都',
     affiliation: '東京都高等学校体育連盟',
+    affiliationCodeId: affiliationCode.id,
     description: '更新後の紹介',
   }, ownerSession, 'PATCH');
   assert.equal(updatedTeam.status, 200);
@@ -873,12 +1098,42 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
   assert.equal(updatedTeamProfile.shortName, '○○陸上部');
   assert.equal(updatedTeamProfile.region, '東京都');
   assert.equal(updatedTeamProfile.affiliation, '東京都高等学校体育連盟');
+  assert.equal(updatedTeamProfile.affiliationCode, 'TOKYO-HS');
 
   const adminSummary = await json(await request('/api/admin/summary', undefined, adminSession));
   assert.equal(adminSummary.teams[0].id, team.id);
+  assert.equal(adminSummary.affiliationCodes[0].code, 'TOKYO-HS');
+  assert.equal(adminSummary.teams[0].members[0].nameKana, 'せんしゅ');
   assert.equal((await request(`/api/admin/teams/${team.id}`, {
     name: '管理者からの編集',
   }, adminSession, 'PATCH')).status, 404);
+  const adminTeamUpdate = await request(`/api/organizer/teams/${team.id}`, {
+    name: team.name,
+    shortName: team.shortName,
+    region: team.region,
+    affiliation: team.affiliation,
+    affiliationCodeId: affiliationCode.id,
+    description: '管理者による更新',
+  }, adminSession, 'PATCH');
+  assert.equal(adminTeamUpdate.status, 200);
+  const adminAddedMember = await request(`/api/organizer/teams/${team.id}/members`, {
+    name: '管理者追加選手',
+    nameKana: 'かんりしゃついか',
+    memberType: 'athlete',
+    gradeCategory: '高校1年',
+    consentConfirmed: true,
+  }, adminSession);
+  assert.equal(adminAddedMember.status, 201);
+  const adminAddedMemberDetails = (await json(adminAddedMember)).member;
+  const adminMemberUpdate = await request(`/api/organizer/teams/${team.id}/members/${adminAddedMemberDetails.id}`, {
+    name: '管理者更新選手',
+    nameKana: 'かんりしゃこうしん',
+    memberType: 'athlete',
+    gradeCategory: '高校1年',
+    consentConfirmed: true,
+  }, adminSession, 'PATCH');
+  assert.equal(adminMemberUpdate.status, 200);
+  assert.equal((await json(adminMemberUpdate)).member.nameKana, 'かんりしゃこうしん');
   assert.equal((await request(`/api/admin/teams/${team.id}/members/${member.id}`, undefined, adminSession, 'DELETE')).status, 200);
   assert.equal(deletedPhotos.length, 1);
   assert.equal(uploadedPhotos.size, 0);
@@ -886,6 +1141,7 @@ test('team profiles enforce ownership and consent, and admin deletion is audited
 
   const finalSummary = await json(await request('/api/admin/summary', undefined, adminSession));
   assert.equal(finalSummary.teams.length, 0);
+  assert.equal((await request(`/api/admin/affiliation-codes/${affiliationCode.id}`, undefined, adminSession, 'DELETE')).status, 200);
   assert.deepEqual(finalSummary.teamAuditLog.map((entry) => entry.action), ['team_deleted', 'member_deleted']);
   assert.equal(finalSummary.teamAuditLog[0].actor.name, '管理者');
 });
