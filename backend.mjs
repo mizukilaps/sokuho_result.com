@@ -601,11 +601,15 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         .filter((ticket) => ticket.organizerId === user.id)
         .sort((left, right) => right.updatedAt - left.updatedAt),
       announcements: (state.announcements || [])
-        .map((item) => ({
-          ...item,
-          important: Boolean(item.important),
-          seen: (item.seenBy || []).includes(user.id),
-        }))
+        .map((item) => {
+          const { hiddenBy, ...announcement } = item;
+          return {
+            ...announcement,
+            important: Boolean(item.important),
+            seen: (item.seenBy || []).includes(user.id),
+            hidden: (hiddenBy || []).includes(user.id),
+          };
+        })
         .sort((left, right) => right.createdAt - left.createdAt),
       venues: (state.venues || []).map(venueDetails),
       countryCodes: UN_MEMBER_COUNTRY_CODES,
@@ -739,6 +743,22 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
       const seen = reply(200, { ok: true });
       seen.changed = true;
       return seen;
+    });
+  }
+
+  const announcementVisibilityMatch = pathname.match(/^\/api\/organizer\/announcements\/([0-9a-f-]{36})\/(hide|restore)$/i);
+  if (announcementVisibilityMatch && request.method === 'POST') {
+    if (user?.role !== 'organizer') return reply(statusForUser(user), { error: '運営者としてログインしてください' });
+    return transact(env, (state) => {
+      const announcement = (state.announcements || []).find((item) => item.id === announcementVisibilityMatch[1]);
+      if (!announcement) return reply(404, { error: 'お知らせが見つかりません' });
+      announcement.hiddenBy ||= [];
+      const isHidden = announcementVisibilityMatch[2] === 'hide';
+      if (isHidden && !announcement.hiddenBy.includes(user.id)) announcement.hiddenBy.push(user.id);
+      if (!isHidden) announcement.hiddenBy = announcement.hiddenBy.filter((userId) => userId !== user.id);
+      const updated = reply(200, { ok: true, hidden: isHidden });
+      updated.changed = true;
+      return updated;
     });
   }
 
@@ -1382,6 +1402,7 @@ async function routeApi(request, env, url, user, tokenHash, initialState) {
         authorId: user.id,
         createdAt: Date.now(),
         seenBy: [],
+        hiddenBy: [],
       };
       state.announcements.push(announcement);
       const created = reply(201, { announcement, recipientCount: state.accounts.users.filter((item) => item.role === 'organizer').length });

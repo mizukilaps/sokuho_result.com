@@ -282,10 +282,18 @@ test('organizers can request help and change a temporary password, while admins 
   assert.equal(portal.supportTickets[0].messages.at(-1).senderRole, 'admin');
   assert.equal(portal.announcements[0].seen, false);
   assert.equal(portal.announcements[0].important, true);
+  assert.equal(portal.announcements[0].hidden, false);
+  assert.equal(Object.hasOwn(portal.announcements[0], 'hiddenBy'), false);
   const readResponse = await request(`/api/organizer/announcements/${portal.announcements[0].id}/read`, {}, temporarySession);
   assert.equal(readResponse.status, 200);
+  const hideResponse = await request(`/api/organizer/announcements/${portal.announcements[0].id}/hide`, {}, temporarySession);
+  assert.equal(hideResponse.status, 200);
   const updatedPortal = await json(await request('/api/organizer/portal', undefined, temporarySession));
   assert.equal(updatedPortal.announcements[0].seen, true);
+  assert.equal(updatedPortal.announcements[0].hidden, true);
+  const restoreResponse = await request(`/api/organizer/announcements/${portal.announcements[0].id}/restore`, {}, temporarySession);
+  assert.equal(restoreResponse.status, 200);
+  assert.equal((await json(await request('/api/organizer/portal', undefined, temporarySession))).announcements[0].hidden, false);
 
   const closedTicket = await request(`/api/admin/support/${ticket.id}`, { status: 'closed' }, adminSession, 'PATCH');
   assert.equal(closedTicket.status, 200);
